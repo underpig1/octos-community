@@ -1,0 +1,80 @@
+{
+  "name": "SkyMap",
+  "author": "kosar",
+  "description": "Interactive live star map — sky above you by coordinates and time of day.",
+  "entry": "index.html",
+  "version": "1.0.0",
+  "options": {
+    "latitude": {
+      "type": "number",
+      "label": "Latitude (°)",
+      "value": 50.45,
+      "min": -90,
+      "max": 90,
+      "step": 0.01
+    },
+    "longitude": {
+      "type": "number",
+      "label": "Longitude (°)",
+      "value": 30.52,
+      "min": -180,
+      "max": 180,
+      "step": 0.01
+    },
+    "magnitudeLimit": {
+      "type": "range",
+      "label": "Magnitude limit",
+      "value": 5.5,
+      "min": 2,
+      "max": 6.5,
+      "step": 0.1
+    },
+    "showConstellations": {
+      "type": "checkbox",
+      "label": "Constellation lines",
+      "value": true
+    },
+    "showLabels": {
+      "type": "checkbox",
+      "label": "Star names",
+      "value": true
+    },
+    "showPlanets": {
+      "type": "checkbox",
+      "label": "Sun / Moon / planets",
+      "value": true
+    },
+    "timeScale": {
+      "type": "select",
+      "label": "Time scale",
+      "options": ["Realtime", "1 min/sec", "1 hour/sec", "1 day/sec"],
+      "value": "Realtime"
+    },
+    "spanMonitors": {
+      "type": "checkbox",
+      "label": "Span across monitors (no duplicate)",
+      "value": true
+    },
+    "spanFront": {
+      "type": "select",
+      "label": "Front view on which monitor",
+      "options": [
+        "Primary (availLeft=0)",
+        "Physical middle",
+        "Leftmost",
+        "Rightmost"
+      ],
+      "value": "Primary (availLeft=0)"
+    },
+    "spanFlip": {
+      "type": "checkbox",
+      "label": "Flip left/right",
+      "value": false
+    },
+    "resetView": {
+      "type": "checkbox",
+      "label": "Reset view to zenith",
+      "value": false
+    }
+  }
+}
