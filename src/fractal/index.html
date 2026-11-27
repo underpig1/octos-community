@@ -24,6 +24,12 @@
             touch-action: none;
         }
 
+        #copyCanvas {
+            pointer-events: none;
+            display: none;
+            transform-origin: center center;
+        }
+
         #overlay {
             position: absolute;
             display: none;
@@ -77,6 +83,7 @@
 
 <body>
     <canvas id="canvas"></canvas>
+    <canvas id="copyCanvas"></canvas>
     <div id="overlay"></div>
     <div id="hud"></div>
     <button id="lockView">Lock View</button>
@@ -102,6 +109,10 @@
             const resetBtn = document.getElementById('resetZoom');
             const paletteBtn = document.getElementById('palette');
 
+            const copyCanvas = document.getElementById('copyCanvas');
+            const copyCtx = copyCanvas.getContext('2d');
+            let animTimer = 0;
+            let zoomAnimating = false; // new zooms are ignored until the current animation ends
             const snap = document.createElement('canvas');
             const snapCtx = snap.getContext('2d');
 
@@ -109,6 +120,7 @@
             function allocImage() {
                 W = canvas.width = window.innerWidth;
                 H = canvas.height = window.innerHeight;
+                copyCanvas.width = W; copyCanvas.height = H;
                 imageData = ctx.createImageData(W, H);
                 img32 = new Uint32Array(imageData.data.buffer);
             }
@@ -300,8 +312,11 @@
             // ---------------- view changes (instant preview from the old image) ----------------
             // (ox, oy): new centre relative to old centre, in OLD screen pixels (y up).
             // r = newScale / oldScale.
-            function changeView(ox, oy, r, ncx, ncy, ns) {
+            function changeView(ox, oy, r, ncx, ncy, ns, dur = 200) {
                 gen++; job = null; // stop painting the old view
+                clearTimeout(animTimer);
+                zoomAnimating = false;
+                copyCanvas.style.display = 'none';
                 snap.width = W; snap.height = H;
                 snapCtx.drawImage(canvas, 0, 0);
                 ctx.fillStyle = '#000';
@@ -310,6 +325,21 @@
                 const dx = W / 2 + (-W / 2 - ox) / r;
                 const dy = H / 2 - (H / 2 - oy) / r;
                 if (isFinite(dx + dy + dw + dh) && dw >= 1 && dh >= 1) ctx.drawImage(snap, dx, dy, dw, dh);
+                // zoom animation: the old image glides into its place in the new view,
+                // then is removed to reveal the (progressively rendering) canvas beneath
+                if (dur > 0 && r > 1e-4 && r < 1e4 && isFinite(dx + dy)) {
+                    copyCtx.clearRect(0, 0, W, H);
+                    copyCtx.drawImage(snap, 0, 0);
+                    copyCanvas.style.transition = 'none';
+                    copyCanvas.style.transform = 'none';
+                    copyCanvas.style.display = 'block';
+                    void copyCanvas.offsetWidth; // flush so the transition starts from 'none'
+                    const tx = dx + dw / 2 - W / 2, ty = dy + dh / 2 - H / 2;
+                    copyCanvas.style.transition = `transform ${dur}ms ease-in-out`;
+                    copyCanvas.style.transform = `translate(${tx}px, ${ty}px) scale(${1 / r})`;
+                    zoomAnimating = true;
+                    animTimer = setTimeout(() => { copyCanvas.style.display = 'none'; zoomAnimating = false; }, dur + 30);
+                }
                 cxF = ncx; cyF = ncy; scale = ns;
                 updateResetButton();
                 scheduleRender();
@@ -324,13 +354,13 @@
                 changeView(ox, oy, r, cxF + dtoFixed(ox * sigma, CP), cyF + dtoFixed(oy * sigma, CP), ns);
             }
 
-            function zoomAt(px, py, factor) {
+            function zoomAt(px, py, factor, dur) {
                 // px, py: cursor offset from the view centre in pixels (y up)
                 const ns = Math.min(6, Math.max(MIN_SCALE, scale * factor));
                 const r = ns / scale;
                 const sigma = scale / H;
                 const ox = px * (1 - r), oy = py * (1 - r);
-                changeView(ox, oy, r, cxF + dtoFixed(ox * sigma, CP), cyF + dtoFixed(oy * sigma, CP), ns);
+                changeView(ox, oy, r, cxF + dtoFixed(ox * sigma, CP), cyF + dtoFixed(oy * sigma, CP), ns, dur);
             }
 
             function resetView() {
@@ -376,7 +406,7 @@
             // ---------------- input ----------------
             let drag = null;
             canvas.addEventListener('pointerdown', e => {
-                if (locked || e.button !== 0) return;
+                if (locked || zoomAnimating || e.button !== 0) return;
                 drag = { sx: e.clientX, sy: e.clientY, box: null };
                 overlay.style.display = 'none';
             });
@@ -404,12 +434,12 @@
 
             canvas.addEventListener('wheel', e => {
                 e.preventDefault();
-                if (locked) return;
+                if (locked || zoomAnimating) return;
                 const factor = Math.pow(1.0015, e.deltaY); // scroll up = zoom in
-                zoomAt(e.clientX - W / 2, H / 2 - e.clientY, factor);
+                zoomAt(e.clientX - W / 2, H / 2 - e.clientY, factor, 120);
             }, { passive: false });
 
-            resetBtn.addEventListener('click', () => { if (scale !== initialScale || cxF !== initialCx || cyF !== 0n) resetView(); });
+            resetBtn.addEventListener('click', () => { if (zoomAnimating) return; if (scale !== initialScale || cxF !== initialCx || cyF !== 0n) resetView(); });
             paletteBtn.addEventListener('click', e => { e.stopPropagation(); cyclePalette(); paletteBtn.style.opacity = 1; });
             lockViewBtn.addEventListener('click', e => {
                 e.stopPropagation();
@@ -423,8 +453,8 @@
                 const k = e.key.toLowerCase();
                 if (k === 'c') cyclePalette();
                 else if (k === 'r') { colorParams.relief = colorParams.relief > 0 ? 0 : 0.35; recolorAll(); }
-                else if (k === '+' || k === '=') { boost *= 2; changeView(0, 0, 1, cxF, cyF, scale); }
-                else if (k === '-' || k === '_') { boost = Math.max(0.125, boost / 2); changeView(0, 0, 1, cxF, cyF, scale); }
+                else if (k === '+' || k === '=') { boost *= 2; changeView(0, 0, 1, cxF, cyF, scale, 0); }
+                else if (k === '-' || k === '_') { boost = Math.max(0.125, boost / 2); changeView(0, 0, 1, cxF, cyF, scale, 0); }
             });
 
             let resizeTimer = 0;
