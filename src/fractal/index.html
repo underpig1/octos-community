@@ -3,6 +3,7 @@
 
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Mandelbrot</title>
     <style>
         html,
@@ -20,12 +21,15 @@
             display: block;
             width: 100%;
             height: 100%;
+            touch-action: none;
         }
 
         #overlay {
             position: absolute;
+            display: none;
             border: 1px solid white;
             pointer-events: none;
+            box-sizing: border-box;
         }
 
         button {
@@ -37,7 +41,6 @@
             color: white;
             border: none;
             cursor: pointer;
-            /* display: none; */
             z-index: 10;
         }
 
@@ -47,9 +50,9 @@
             left: 40px;
         }
 
-        #copyCanvas {
-            pointer-events: none;
-            display: none;
+        #palette {
+            top: 46px;
+            opacity: 0.5;
         }
 
         #info {
@@ -57,287 +60,385 @@
             right: auto;
             opacity: 0.5;
         }
+
+        #hud {
+            position: absolute;
+            left: 10px;
+            bottom: 10px;
+            color: white;
+            font: 12px/1.4 monospace;
+            opacity: 0.6;
+            pointer-events: none;
+            text-shadow: 0 0 3px black, 0 0 3px black;
+            z-index: 10;
+        }
     </style>
 </head>
 
 <body>
     <canvas id="canvas"></canvas>
-    <canvas id="copyCanvas"></canvas>
     <div id="overlay"></div>
+    <div id="hud"></div>
     <button id="lockView">Lock View</button>
     <button id="resetZoom">Reset Zoom</button>
-    <script src="./mandelbrot.js"></script>
-    <button id="info" onclick="window.open('https://github.com/underpig1/octos-community/tree/master/src/fractal', '_blank');">?</button>
+    <button id="palette" title="Cycle palette (C). R: relief, +/-: iterations">Palette</button>
+    <button id="info"
+        onclick="window.open('https://github.com/underpig1/octos-community/tree/master/src/fractal', '_blank');">?</button>
+
+    <!-- arbitrary-precision helpers, reference orbit, color engine (also used by tests) -->
+    <script src="./core.js"></script>
     <script>
         (async () => {
-            const numWorkers = Math.max(2, navigator.hardwareConcurrency || 4);
-            const tileHeight = 32;
-            const maxIter = 500;
+            const numWorkers = Math.max(2, Math.min(16, navigator.hardwareConcurrency || 4));
+            const PREVIEW_K = 6;          // coarse first pass cell size
+            const DEEP_SCALE = 1e-8;      // below this view height use perturbation + BLA
+            const BLA_EPS = Math.pow(2, -24);
 
             const canvas = document.getElementById('canvas');
-            const copyCanvas = document.getElementById('copyCanvas', { alpha: true });
             const ctx = canvas.getContext('2d');
-            let width = canvas.width = window.innerWidth;
-            let height = canvas.height = window.innerHeight;
-
-            let center = { x: -0.5, y: 0 };
-            let scale = 3.0;
-            const initialScale = 3.0;
-            const initialCenter = { x: -0.5, y: 0 };
-            let locked = false
-
-            const lockViewBtn = document.getElementById("lockView");
-            const resetBtn = document.getElementById("resetZoom");
-
-            function updateResetButton() {
-                resetBtn.style.display = 'block';
-                if (scale !== initialScale || center.x !== initialCenter.x || center.y !== initialCenter.y) {
-                    // resetBtn.style.display = 'block';
-                    resetBtn.innerText = 'Reset Zoom'
-                    resetBtn.style.opacity = 1
-                } else {
-                    // resetBtn.style.display = 'none';
-                    resetBtn.innerText = 'Click and drag to zoom'
-                    resetBtn.style.opacity = 0.5
-                }
-            }
-
-            const mandelbrotJsUrl = new URL('mandelbrot.js', window.location.href).href;
-
-            // Worker logic as string
-            const workerCode = `
-        let mandelbrotModulePromise = null;
-    
-        self.onmessage = async (e) => {
-            const { width, height, centerX, centerY, scale, maxIter, yStart, yEnd, mandelbrotJsUrl } = e.data;
-    
-            if (!mandelbrotModulePromise) {
-                importScripts(mandelbrotJsUrl);
-                mandelbrotModulePromise = MandelbrotModule({
-                    locateFile: (path) => new URL(path, mandelbrotJsUrl).href
-                }).then(mod => {
-                    mod._exposeHeap();
-                    return mod;
-                });
-            }
-    
-            const mandelbrot = await mandelbrotModulePromise;
-            const ptr = mandelbrot._allocBuffer(width, height);
-            const pixels = new Uint8ClampedArray(mandelbrot.HEAPU8.buffer, ptr, width * height * 4);
-            mandelbrot._computeMandelbrotTile(width, height, centerX, centerY, scale, maxIter, yStart, yEnd);
-    
-            const tilePixels = pixels.slice(yStart * width * 4, yEnd * width * 4);
-            self.postMessage({ yStart, yEnd, pixels: tilePixels }, [tilePixels.buffer]);
-        };
-        `;
-
-            const blob = new Blob([workerCode], { type: 'application/javascript' });
-            const workerURL = URL.createObjectURL(blob);
-
-            const workers = Array.from({ length: numWorkers }, () => new Worker(workerURL));
-
-            function render() {
-                updateResetButton();
-                let pending = 0;
-
-                return new Promise((resolve) => {
-                    let y = 0;
-                    const nextTile = (worker) => {
-                        if (y >= height) return;
-
-                        const yStart = y;
-                        const yEnd = Math.min(y + tileHeight, height);
-                        y = yEnd;
-                        pending++;
-
-                        worker.onmessage = (msg) => {
-                            const { yStart, yEnd, pixels } = msg.data;
-                            const imageData = new ImageData(new Uint8ClampedArray(pixels), width, yEnd - yStart);
-                            ctx.putImageData(imageData, 0, yStart);
-                            pending--;
-                            if (pending === 0 && y >= height) {
-                                resolve();
-                            } else {
-                                nextTile(worker);
-                            }
-                        };
-
-                        worker.postMessage({
-                            width, height,
-                            centerX: center.x,
-                            centerY: center.y,
-                            scale,
-                            maxIter,
-                            yStart, yEnd,
-                            mandelbrotJsUrl
-                        });
-                    };
-
-                    workers.forEach((w) => nextTile(w));
-                });
-            }
-
-            let dragging = false, dragStart = { x: 0, y: 0 }, dragEnd = { x: 0, y: 0 };
             const overlay = document.getElementById('overlay');
+            const hud = document.getElementById('hud');
+            const lockViewBtn = document.getElementById('lockView');
+            const resetBtn = document.getElementById('resetZoom');
+            const paletteBtn = document.getElementById('palette');
 
-            canvas.addEventListener('mousedown', e => {
-                if (locked) return;
-                overlay.style.transform = 'none'
-                dragging = true;
-                dragStart = { x: e.clientX, y: e.clientY };
-                // overlay.style.display = 'block';
-                overlay.style.width = '0px';
-                overlay.style.height = '0px';
-                overlay.style.left = dragStart.x + 'px';
-                overlay.style.top = dragStart.y + 'px';
-                overlay.style.opacity = 0;
+            const snap = document.createElement('canvas');
+            const snapCtx = snap.getContext('2d');
+
+            let W = 0, H = 0, imageData = null, img32 = null;
+            function allocImage() {
+                W = canvas.width = window.innerWidth;
+                H = canvas.height = window.innerHeight;
+                imageData = ctx.createImageData(W, H);
+                img32 = new Uint32Array(imageData.data.buffer);
+            }
+            allocImage();
+
+            // ---------------- view state (centre kept in fixed point, CP fraction bits) ----------------
+            const initialScale = 3.0;
+            const initialCx = decToFixed('-0.5', CP);
+            let cxF = initialCx, cyF = 0n, scale = initialScale;
+            let boost = 1;     // iteration multiplier
+            let locked = false;
+
+            // ---------------- colour state ----------------
+            let palIdx = 0;
+            const colorParams = {
+                lut: buildLUT(PALETTES[0].stops),
+                density: 0.35, phase: 0, relief: 0.35, light: 0, interior: 0xff000000
+            };
+            let field = null; // { lf, gw, gh, k } currently displayed
+
+            function recolorAll() {
+                if (!field) return;
+                colorize(field.lf, field.gw, field.gh, field.k, W, 0, H, img32, colorParams);
+                ctx.putImageData(imageData, 0, 0);
+            }
+
+            function cyclePalette() {
+                palIdx = (palIdx + 1) % PALETTES.length;
+                colorParams.lut = buildLUT(PALETTES[palIdx].stops);
+                paletteBtn.innerText = PALETTES[palIdx].name;
+                recolorAll();
+            }
+
+            // ---------------- workers ----------------
+            const workerCode = `
+        let mod = null;
+        let chain = Promise.resolve();
+        self.onmessage = (e) => {
+            chain = chain.then(() => handle(e.data)).catch(err => {
+                self.postMessage({ type: 'error', message: String(err && err.stack || err) });
             });
+        };
+        async function handle(m) {
+            if (m.type === 'init') {
+                importScripts(m.url);
+                mod = await MandelbrotModule({ locateFile: (p) => new URL(p, m.url).href });
+                mod._exposeHeap();
+            } else if (m.type === 'ref') {
+                const ptr = mod._refBuf(m.L);
+                mod._exposeHeap();
+                new Float64Array(mod.HEAPU8.buffer, ptr, 2 * (m.L + 1)).set(m.Z);
+                if (m.bla) { mod._buildBLA(m.dcMax, m.eps); mod._exposeHeap(); }
+            } else if (m.type === 'tile') {
+                const n = (m.yEnd - m.yStart) * m.gw;
+                const ptr = mod._tileBuf(n);
+                mod._exposeHeap();
+                if (m.mode === 'direct') {
+                    mod._renderDirect(m.gw, m.gh, m.k, m.W, m.H, m.cx, m.cy, m.scale, m.maxIter, m.yStart, m.yEnd);
+                } else {
+                    mod._renderPerturb(m.gw, m.gh, m.k, m.W, m.H, m.scale, 0, 0, m.maxIter, m.yStart, m.yEnd);
+                }
+                const out = new Float32Array(mod.HEAPU8.buffer, ptr, n).slice();
+                self.postMessage({ type: 'tile', gen: m.gen, pass: m.pass, yStart: m.yStart, yEnd: m.yEnd, data: out }, [out.buffer]);
+            }
+        }
+        `;
+            const workerURL = URL.createObjectURL(new Blob([workerCode], { type: 'application/javascript' }));
+            const mandelbrotJsUrl = new URL('mandelbrot.js', window.location.href).href;
+            const workers = [];
+            const busy = new Array(numWorkers).fill(false);
+            for (let i = 0; i < numWorkers; i++) {
+                const w = new Worker(workerURL);
+                w.postMessage({ type: 'init', url: mandelbrotJsUrl });
+                w.onmessage = (e) => onWorkerMessage(i, e.data);
+                workers.push(w);
+            }
 
-            document.addEventListener('mousemove', e => {
-                if (locked) return;
-                if (!dragging) return;
-                dragEnd = { x: e.clientX, y: e.clientY };
-                const x = Math.min(dragStart.x, dragEnd.x);
-                const y = Math.min(dragStart.y, dragEnd.y);
-                overlay.style.left = x + 'px';
-                overlay.style.top = y + 'px';
-                overlay.style.width = Math.abs(dragEnd.x - dragStart.x) + 'px';
-                overlay.style.height = Math.abs(dragEnd.y - dragStart.y) + 'px';
-                overlay.style.opacity = 1;
-            });
+            // ---------------- rendering ----------------
+            let gen = 0;
+            let job = null;
+            let hudBase = '';
 
-            document.addEventListener('mouseup', e => {
-                if (!dragging) return;
-                dragging = false;
-                // overlay.style.display = 'none';
+            function fmtZoom() { return (initialScale / scale).toExponential(2) + '\u00d7'; }
+            function setHud(extra) { hud.textContent = hudBase + (extra ? '  ' + extra : ''); }
 
-                const minX = Math.min(dragStart.x, dragEnd.x);
-                const maxX = Math.max(dragStart.x, dragEnd.x);
-                const minY = Math.min(dragStart.y, dragEnd.y);
-                const maxY = Math.max(dragStart.y, dragEnd.y);
+            function dispatch(wi) {
+                if (!job || busy[wi]) return;
+                const t = job.queue.shift();
+                if (!t) return;
+                const ps = job.passes[t.p];
+                busy[wi] = true;
+                workers[wi].postMessage({
+                    type: 'tile', gen: job.gen, pass: t.p, mode: job.mode,
+                    gw: ps.gw, gh: ps.gh, k: ps.k, W, H,
+                    cx: job.cx, cy: job.cy, scale: job.scale, maxIter: job.maxIter,
+                    yStart: t.y0, yEnd: t.y1
+                });
+            }
 
-                const left = (minX - width / 2) * scale / height + center.x;
-                const right = (maxX - width / 2) * scale / height + center.x;
-                const top = (height / 2 - minY) * scale / height + center.y;
-                const bottom = (height / 2 - maxY) * scale / height + center.y;
-                if (minX == 0 && minY == 0) {
-                    // zoomTo(right, bottom, 0.5*scale * height / width)
+            function colorRows(ps, y0, y1) {
+                if (y1 <= y0) return;
+                colorize(ps.lf, ps.gw, ps.gh, ps.k, W, y0, y1, img32, colorParams);
+                ctx.putImageData(imageData, 0, y0 === 0 && y1 === H ? 0 : 0, 0, y0, W, y1 - y0);
+            }
+
+            function onWorkerMessage(wi, m) {
+                if (m.type === 'error') {
+                    console.error(m.message);
+                    busy[wi] = false;
+                    hudBase += ' [worker error, see console]';
+                    setHud('');
                     return;
                 }
-
-                const boxWidth = Math.abs(right - left);
-
-                const x = (left + right) / 2
-                const y = (top + bottom) / 2
-                const s = boxWidth * height / width
-                zoomTo(x, y, s)
-            });
-
-            function worldToCanvas(xWorld, yWorld, worldScale, element = canvas) {
-                const w = element.width || parseInt(element.style.width);
-                const h = element.height || parseInt(element.style.height);
-                const s = scale / worldScale;
-                const dx = (center.x - xWorld) * h / worldScale;
-                const dy = (yWorld - center.y) * h / worldScale;
-                return { dx, dy, s };
+                busy[wi] = false;
+                if (job && m.gen === job.gen) {
+                    const ps = job.passes[m.pass];
+                    muToLf(m.data, ps.lf.subarray(m.yStart * ps.gw, m.yEnd * ps.gw));
+                    if (m.pass >= job.shown) {
+                        job.shown = m.pass;
+                        field = ps;
+                        colorRows(ps, m.yStart * ps.k, Math.min(H, m.yEnd * ps.k));
+                    }
+                    job.done++;
+                    if (job.done === job.total) {
+                        field = job.passes[job.passes.length - 1];
+                        recolorAll(); // fixes seams between tiles (relief shading)
+                        setHud('done');
+                    } else {
+                        setHud(Math.floor(100 * job.done / job.total) + '%');
+                    }
+                }
+                dispatch(wi);
             }
 
-            const copyCtx = copyCanvas.getContext('2d');
-            copyCanvas.width = canvas.width;
-            copyCanvas.height = canvas.height;
-
-            function zoomTo(x, y, newScale) {
-                console.log('zooming to')
-                canvas.style.display = "none"
-                copyCanvas.style.display = "block";
-                copyCanvas.style.opacity = '1';
-                copyCanvas.style.transform = "none";
-                copyCanvas.style.transition = 'none';
-                copyCtx.clearRect(0, 0, copyCanvas.width, copyCanvas.height);
-                copyCtx.drawImage(canvas, 0, 0);
-                const { dx, dy, s } = worldToCanvas(x, y, newScale)
-                overlay.width = parseInt(overlay.style.width)
-                overlay.height = parseInt(overlay.style.height)
-                const o = worldToCanvas(x, y, newScale, overlay)
-
-                const transformDuration = 200;
-                const opacityDuration = 200;
-
-                const ax = (canvas.width - canvas.width / s) / 2 - dx / s;
-                const ay = (canvas.height - canvas.height / s) / 2 - dy / s;
-                overlay.style.transition = `transform ${transformDuration/1000}s ease-in-out, opacity ${transformDuration/1000}s ease-in-out`;
-                overlay.style.transformOrigin = 'center center'
-                requestAnimationFrame(() => {
-                    copyCanvas.style.transition = `transform ${transformDuration/1000}s ease-in-out, opacity ${opacityDuration/1000}s ease-in-out`;
-                    copyCanvas.style.transform = `translate(${dx}px, ${dy}px) scale(${s})`;
-                    overlay.style.transform = `translate(${dx* parseInt(overlay.style.width) /canvas.width }px, ${dy * parseInt(overlay.style.height) / canvas.height}px) scale(${s})`;
-                    overlay.style.opacity = 0
-                })
-
-                center.x = x
-                center.y = y
-                scale = newScale
-                
-                const rectCoords = {
-                    w: canvas.width / s,
-                    h: canvas.height / s,
-                    x: (canvas.width - canvas.width / s) / 2 - dx / s,
-                    y: (canvas.height - canvas.height / s) / 2 - dy / s
-                }
-
-                // copyCtx.strokeStyle = 'white'
-                // copyCtx.strokeRect(rectCoords.x, rectCoords.y, rectCoords.w, rectCoords.h);
-
-                Promise.all([
-                    render().then(() => {
-                        copyCtx.drawImage(canvas, rectCoords.x, rectCoords.y, rectCoords.w, rectCoords.h)
-                        // copyCanvas.style.opacity = '0';
-
-                        // copyCtx.strokeStyle = 'white'
-                        // copyCtx.strokeRect(rectCoords.x, rectCoords.y, rectCoords.w, rectCoords.h);
-
-                        // zoomingCanvas.style.opacity = '1'
-                        // zoomingCtx.drawImage(canvas, 0, 0);
-                    }),
-                    new Promise(resolve => setTimeout(resolve, transformDuration)).then(() => {
-                        overlay.style.transition = 'none'
-                        overlay.style.opacity = 0;
-                    })
-                ]).then(() => {
-                    copyCanvas.style.opacity = '0';
-                    setTimeout(() => copyCanvas.style.display = 'none', transformDuration);
-                    canvas.style.display = 'block'
+            function buildTiles(passes) {
+                const queue = [];
+                passes.forEach((ps, p) => {
+                    const rows = ps.k > 1 ? Math.max(1, Math.ceil(48 / ps.k)) : 16;
+                    const tiles = [];
+                    for (let y0 = 0; y0 < ps.gh; y0 += rows) tiles.push({ p, y0, y1: Math.min(ps.gh, y0 + rows) });
+                    const mid = ps.gh / 2;
+                    tiles.sort((a, b) => Math.abs((a.y0 + a.y1) / 2 - mid) - Math.abs((b.y0 + b.y1) / 2 - mid)); // centre first
+                    queue.push(...tiles);
                 });
-                updateResetButton();
+                return queue;
             }
 
-            resetBtn.addEventListener('click', (e) => {
-                // center = { ...initialCenter };
-                // scale = initialScale;
-                console.log('dezooming');
-                zoomTo(initialCenter.x, initialCenter.y, initialScale);
-                // render();
-            });
-            lockViewBtn.addEventListener('click', (e) => {
-                e.stopPropagation();
-                lockViewBtn.style.display = 'block';
-                locked = !locked
-                if (locked) {
-                    lockViewBtn.innerText = 'Unlock View'
-                    lockViewBtn.style.opacity = 1;
-                } else {
-                    lockViewBtn.innerText = 'Lock View'
-                    lockViewBtn.style.opacity = 0.5;
+            async function startRender() {
+                const myGen = ++gen;
+                job = null;
+                const sigma = scale / H;
+                const maxIter = iterBudget(scale, initialScale, boost);
+                const deep = scale < DEEP_SCALE;
+                const mode = deep ? 'perturb' : 'direct';
+                hudBase = `${fmtZoom()}  ${maxIter} it  ${deep ? 'perturbation+BLA' : 'direct'}`;
+                updateHash();
+
+                if (deep) {
+                    setHud('computing reference orbit...');
+                    const ref = await computeRefAt(cxF, cyF, scale, H, 0, 0, maxIter, { abort: () => gen !== myGen });
+                    if (!ref || gen !== myGen) return;
+                    const dcMax = Math.hypot(W, H) * sigma;
+                    workers.forEach((w, i) => {
+                        const Z = i === workers.length - 1 ? ref.Z : ref.Z.slice();
+                        w.postMessage({ type: 'ref', L: ref.L, Z, bla: true, dcMax, eps: BLA_EPS }, [Z.buffer]);
+                    });
+                    hudBase += ref.escaped ? `  (ref escapes @${ref.L})` : '';
                 }
+
+                const passes = [PREVIEW_K, 1].map(k => {
+                    const gw = Math.ceil(W / k), gh = Math.ceil(H / k);
+                    return { k, gw, gh, lf: new Float32Array(gw * gh).fill(-1) };
+                });
+                const queue = buildTiles(passes);
+                job = {
+                    gen: myGen, mode, passes, queue, total: queue.length, done: 0, shown: -1,
+                    maxIter, scale, cx: fixedToD(cxF, CP), cy: fixedToD(cyF, CP)
+                };
+                setHud('0%');
+                for (let i = 0; i < numWorkers; i++) dispatch(i);
+            }
+
+            let renderTimer = 0;
+            function scheduleRender() {
+                clearTimeout(renderTimer);
+                renderTimer = setTimeout(startRender, 30);
+            }
+
+            // ---------------- view changes (instant preview from the old image) ----------------
+            // (ox, oy): new centre relative to old centre, in OLD screen pixels (y up).
+            // r = newScale / oldScale.
+            function changeView(ox, oy, r, ncx, ncy, ns) {
+                gen++; job = null; // stop painting the old view
+                snap.width = W; snap.height = H;
+                snapCtx.drawImage(canvas, 0, 0);
+                ctx.fillStyle = '#000';
+                ctx.fillRect(0, 0, W, H);
+                const dw = W / r, dh = H / r;
+                const dx = W / 2 + (-W / 2 - ox) / r;
+                const dy = H / 2 - (H / 2 - oy) / r;
+                if (isFinite(dx + dy + dw + dh) && dw >= 1 && dh >= 1) ctx.drawImage(snap, dx, dy, dw, dh);
+                cxF = ncx; cyF = ncy; scale = ns;
+                updateResetButton();
+                scheduleRender();
+            }
+
+            function zoomBox(b) {
+                const sigma = scale / H;
+                const ox = b.left + b.w / 2 - W / 2;
+                const oy = H / 2 - (b.top + b.h / 2);
+                const ns = Math.max(MIN_SCALE, scale * b.w / W);
+                const r = ns / scale;
+                changeView(ox, oy, r, cxF + dtoFixed(ox * sigma, CP), cyF + dtoFixed(oy * sigma, CP), ns);
+            }
+
+            function zoomAt(px, py, factor) {
+                // px, py: cursor offset from the view centre in pixels (y up)
+                const ns = Math.min(6, Math.max(MIN_SCALE, scale * factor));
+                const r = ns / scale;
+                const sigma = scale / H;
+                const ox = px * (1 - r), oy = py * (1 - r);
+                changeView(ox, oy, r, cxF + dtoFixed(ox * sigma, CP), cyF + dtoFixed(oy * sigma, CP), ns);
+            }
+
+            function resetView() {
+                const sigma = scale / H;
+                const ox = fixedToD(initialCx - cxF, CP) / sigma;
+                const oy = fixedToD(0n - cyF, CP) / sigma;
+                changeView(ox, oy, initialScale / scale, initialCx, 0n, initialScale);
+            }
+
+            function updateResetButton() {
+                if (scale !== initialScale || cxF !== initialCx || cyF !== 0n) {
+                    resetBtn.innerText = 'Reset Zoom';
+                    resetBtn.style.opacity = 1;
+                } else {
+                    resetBtn.innerText = 'Click and drag to zoom';
+                    resetBtn.style.opacity = 0.5;
+                }
+            }
+
+            // ---------------- shareable URL hash:  #x=...&y=...&s=... ----------------
+            let hashTimer = 0;
+            function updateHash() {
+                clearTimeout(hashTimer);
+                hashTimer = setTimeout(() => {
+                    try {
+                        const digits = Math.max(6, Math.ceil(-Math.log10(scale / H)) + 8);
+                        const h = `#x=${fixedToDec(cxF, CP, digits)}&y=${fixedToDec(cyF, CP, digits)}&s=${scale.toExponential(8)}`;
+                        history.replaceState(null, '', h);
+                    } catch (e) { /* ignore */ }
+                }, 300);
+            }
+            function loadHash() {
+                try {
+                    const o = {};
+                    location.hash.slice(1).split('&').forEach(kv => { const i = kv.indexOf('='); if (i > 0) o[kv.slice(0, i)] = kv.slice(i + 1); });
+                    const s = parseFloat(o.s);
+                    if (o.x && o.y && isFinite(s) && s >= MIN_SCALE && s <= 6) {
+                        cxF = decToFixed(o.x, CP); cyF = decToFixed(o.y, CP); scale = s;
+                    }
+                } catch (e) { /* ignore bad hash */ }
+            }
+
+            // ---------------- input ----------------
+            let drag = null;
+            canvas.addEventListener('pointerdown', e => {
+                if (locked || e.button !== 0) return;
+                drag = { sx: e.clientX, sy: e.clientY, box: null };
+                overlay.style.display = 'none';
+            });
+            document.addEventListener('pointermove', e => {
+                if (!drag) return;
+                const dx = e.clientX - drag.sx, dy = e.clientY - drag.sy;
+                // free-form box that follows the pointer; zoom uses its centre and width
+                const w = Math.abs(dx), h = Math.abs(dy);
+                const left = Math.min(drag.sx, e.clientX);
+                const top = Math.min(drag.sy, e.clientY);
+                drag.box = { left, top, w, h };
+                overlay.style.display = 'block';
+                overlay.style.left = left + 'px';
+                overlay.style.top = top + 'px';
+                overlay.style.width = w + 'px';
+                overlay.style.height = h + 'px';
+            });
+            document.addEventListener('pointerup', () => {
+                if (!drag) return;
+                const b = drag.box;
+                drag = null;
+                overlay.style.display = 'none';
+                if (b && b.w >= 6) zoomBox(b);
             });
 
+            canvas.addEventListener('wheel', e => {
+                e.preventDefault();
+                if (locked) return;
+                const factor = Math.pow(1.0015, e.deltaY); // scroll up = zoom in
+                zoomAt(e.clientX - W / 2, H / 2 - e.clientY, factor);
+            }, { passive: false });
+
+            resetBtn.addEventListener('click', () => { if (scale !== initialScale || cxF !== initialCx || cyF !== 0n) resetView(); });
+            paletteBtn.addEventListener('click', e => { e.stopPropagation(); cyclePalette(); paletteBtn.style.opacity = 1; });
+            lockViewBtn.addEventListener('click', e => {
+                e.stopPropagation();
+                locked = !locked;
+                lockViewBtn.innerText = locked ? 'Unlock View' : 'Lock View';
+                lockViewBtn.style.opacity = locked ? 1 : 0.5;
+            });
+
+            window.addEventListener('keydown', e => {
+                if (e.metaKey || e.ctrlKey || e.altKey) return;
+                const k = e.key.toLowerCase();
+                if (k === 'c') cyclePalette();
+                else if (k === 'r') { colorParams.relief = colorParams.relief > 0 ? 0 : 0.35; recolorAll(); }
+                else if (k === '+' || k === '=') { boost *= 2; changeView(0, 0, 1, cxF, cyF, scale); }
+                else if (k === '-' || k === '_') { boost = Math.max(0.125, boost / 2); changeView(0, 0, 1, cxF, cyF, scale); }
+            });
+
+            let resizeTimer = 0;
             window.addEventListener('resize', () => {
-                width = canvas.width = copyCanvas.width = window.innerWidth;
-                height = canvas.height = copyCanvas.height = window.innerHeight;
-                render();
+                gen++; job = null;
+                clearTimeout(resizeTimer);
+                resizeTimer = setTimeout(() => { allocImage(); field = null; startRender(); }, 120);
             });
 
-            render();
+            // ---------------- go ----------------
+            paletteBtn.innerText = PALETTES[0].name;
+            loadHash();
+            updateResetButton();
+            startRender();
         })();
     </script>
 </body>
