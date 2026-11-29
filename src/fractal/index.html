@@ -27,65 +27,74 @@
             position: absolute;
             border: 1px solid white;
             pointer-events: none;
+            z-index: 5;
+        }
+
+        #canvas {
+            z-index: 2;
+        }
+
+        #copyCanvas {
+            z-index: 1;
+            pointer-events: none;
+            display: none;
         }
 
         button {
-            position: absolute;
-            top: 10px;
-            right: 10px;
             padding: 5px 10px;
             background: rgba(0, 0, 0, 0.6);
             color: white;
             border: none;
             cursor: pointer;
-            z-index: 10;
-        }
-
-        #copyCanvas {
-            pointer-events: none;
-            display: none;
         }
 
         #info {
-            left: 10px;
-            right: auto;
-            opacity: 0.5;
-        }
-
-        /* All controls share one consistent vertical toolbar. */
-        #bar {
             position: absolute;
             top: 10px;
-            right: 10px;
-            display: flex;
-            flex-direction: column;
-            align-items: stretch;
-            gap: 6px;
+            left: 10px;
+            opacity: 0.5;
             z-index: 10;
         }
 
-        #bar button {
-            position: static;
+        /* menu: a tiny corner button; the list only shows when it is open */
+        #menu {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            z-index: 10;
+            display: flex;
+            flex-direction: column;
+            align-items: flex-end;
+            gap: 2px;
         }
 
-        #bar button {
-            opacity: 0.55;
-            transition: opacity .2s;
+        #top {
+            display: flex;
+            gap: 2px;
         }
 
-        #bar button:hover,
-        #bar button.on {
+        #menuBtn {
+            opacity: 0.5;
+        }
+
+        #menuBtn:hover,
+        #menu.open #menuBtn {
             opacity: 1;
         }
 
-        #zoomHint {
-            color: white;
-            opacity: 0.55;
-            font: 11px/1.4 system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
-            text-align: right;
-            text-shadow: 0 0 4px #000, 0 0 2px #000;
-            white-space: nowrap;
-            margin-top: 1px;
+        #items {
+            display: none;
+            flex-direction: column;
+            align-items: stretch;
+            gap: 2px;
+        }
+
+        #menu.open #items {
+            display: flex;
+        }
+
+        #items button {
+            text-align: left;
         }
 
         #hud {
@@ -119,12 +128,16 @@
     <canvas id="canvas"></canvas>
     <canvas id="copyCanvas"></canvas>
     <div id="overlay"></div>
-    <div id="bar">
-        <button id="resetZoom">Reset Zoom</button>
-        <button id="palBtn" title="Change theme">Aurora</button>
-        <button id="lockView">Lock View</button>
-        <button id="cycBtn" title="Slowly cycle the colors">Animate colors</button>
-        <div id="zoomHint">Click and drag to zoom</div>
+    <div id="menu">
+        <div id="top">
+            <button id="resetZoom">Click and drag to zoom</button>
+            <button id="menuBtn" title="Menu">&#9776;</button>
+        </div>
+        <div id="items">
+            <button id="palBtn">Theme</button>
+            <button id="lockView">Lock view</button>
+            <button id="cycBtn">Animate colors</button>
+        </div>
     </div>
     <div id="hud"></div>
     <div id="progress"></div>
@@ -242,23 +255,23 @@
         // Iteration budget grows with depth. `boost` is a user multiplier.
         function iterBudget(scale, initialScale, boost) {
             const d = Math.max(0, Math.log2(initialScale / scale));
-            return Math.min(400000, Math.round((400 + 80 * d + 0.03 * d * d) * boost));
+            return Math.min(400000, Math.round((400 + 90 * d + 0.03 * d * d) * boost));
         }
 
         // ---------------------------------------------------------------------------
         // Color engine. The kernel returns smooth iteration counts mu; we keep
-        // h (see viewNorm/muToH; -1 for interior) and colorize from that, so palette,
+        // mu (-1 for interior) and colorize from that, so palette,
         // cycling and lighting changes never need a recompute.
         // ---------------------------------------------------------------------------
         const PALETTES = [
-            { name: 'Aurora', stops: ['#02040f', '#0a2a6b', '#1f78d1', '#7be0ff', '#fffbe8', '#ffc65a', '#e2582a', '#6b1a3c', '#1a0b2e'] },
-            { name: 'Inferno', stops: ['#050008', '#2b0a4a', '#8a1d5c', '#e5472f', '#ff9d1a', '#ffe680', '#fffbe0', '#ff9d1a', '#7a1030'] },
-            { name: 'Deep Sea', stops: ['#00060f', '#02263d', '#046a7e', '#10b5a4', '#9af0c8', '#f4fff0', '#58c6e8', '#1a5aa8', '#091a55'] },
-            { name: 'Neon', stops: ['#0a0014', '#3a0a7a', '#c21ad0', '#ff5fa8', '#ffe45e', '#5affc0', '#17b9ff', '#4a2bd8', '#16064a'] },
-            { name: 'Electric', stops: ['#000000', '#101a8a', '#2f5bff', '#9de4ff', '#ffffff', '#ffd27a', '#ff6a2b', '#8a0f3c', '#190418'] },
-            { name: 'Verdant', stops: ['#010b06', '#0b3b1f', '#2f8a2f', '#b4e04a', '#fff6c2', '#f0a63a', '#a8382a', '#4a1a3a', '#0d1a2a'] },
-            { name: 'Sunset', stops: ['#0b0420', '#3a1060', '#a3237d', '#f0506e', '#ffa75a', '#ffe9a0', '#ffd0e0', '#9a7ae0', '#2c1a6a'] },
-            { name: 'Ice', stops: ['#030814', '#0d2a5a', '#2b6fb8', '#8fd0f2', '#f2fbff', '#b8c8f0', '#6a6ad0', '#2a1a78', '#0a0a30'] },
+            // Smooth loops of mid-to-bright colours. No near-black stops: black is reserved for the inside of the set,
+            // so busy edge areas can't speckle with dark pixels.
+            { name: 'Aurora', stops: ['#1f3b8f', '#2f7fd6', '#8fd3f0', '#fff1cf', '#f4b24d', '#d9622f', '#8a2f6b'] },
+            { name: 'Ember', stops: ['#5a1f4e', '#b3345a', '#ee6a3c', '#f9b04a', '#fde79a', '#e58a5a', '#9c3d62'] },
+            { name: 'Lagoon', stops: ['#123f6b', '#11808c', '#43c0ae', '#bff0d6', '#6fb6d6', '#2f6fb0'] },
+            { name: 'Orchid', stops: ['#3b2a7a', '#7f45b5', '#d36ac0', '#f6a8c9', '#ffe3d1', '#9c7fd6'] },
+            { name: 'Forest', stops: ['#1f4d2f', '#4b9a3d', '#bfe05a', '#fff1b0', '#e0a14a', '#8a4b32'] },
+            { name: 'Slate', stops: ['#20324a', '#4a6a8c', '#9fb8cf', '#eef2f5', '#c9a98a', '#7a5a4a'] },
         ];
 
         function hexToRgb(h) {
@@ -284,36 +297,33 @@
             return lut;
         }
 
-        // Per-view normalisation. Deep views have mu in a narrow band (e.g. 37000..37100), so a fixed
-        // mapping would paint them one flat colour. We measure the distribution once per view
-        // (from the fast coarse pass, so the final pass never flickers) and spread the palette over it.
-        function viewNorm(mu) {
-            const step = Math.max(1, (mu.length / 30000) | 0), s = [];
-            for (let i = 0; i < mu.length; i += step) if (mu[i] > 0) s.push(mu[i]);
-            if (s.length < 16) return { lo: 0, spread: 40 };
-            s.sort((a, b) => a - b);
-            const q = f => s[Math.min(s.length - 1, Math.floor(f * s.length))];
-            const lo = q(0.01), hi = q(0.8);
-            return { lo, spread: Math.max(hi - lo, 2) };
-        }
-
-        // mu -> h (colour coordinate, sqrt-compressed so detail near the set is not crushed); interior = -1
-        function muToH(mu, lo, spread, out) {
-            const inv = 1 / spread;
+        // GLOBAL colouring. A pixel's colour depends only on its smooth escape time mu, never on the view, so the
+        // same mu is the same colour at every zoom level and nothing jumps while zooming. mu steps by ~1 for every
+        // halving of the distance to the set, so a linear mapping gives bands that are self-similar under zoom
+        // (same band density at 1x and at 1e150x). `rf` is a separate, compressed height used only for lighting.
+        function muToRelief(mu, out) {
             for (let i = 0; i < mu.length; i++) {
                 const m = mu[i];
-                out[i] = m > 0 ? Math.sqrt(Math.max(0, m - lo) * inv) : -1;
+                out[i] = m > 0 ? Math.log2(m + 1) : -1;
             }
         }
 
-        // Colorize rows [y0,y1) of a W x H image from the grid field `lf` (gw x gh, cell size k).
-        // p = { lut, density, phase, relief, light, interior }
-        function colorize(lf, gw, gh, k, W, y0, y1, img32, p) {
-            const lut = p.lut, N = lut.length, dens = p.density, ph = p.phase;
-            const relief = p.relief, interior = p.interior >>> 0;
+        // The global scheme: colour cycles = mu/P + LOGW*log2(mu+1), offset so the far exterior (mu ~ 1.5) starts at the
+        // dark end of the palette. Same function at every zoom level.
+        function globalScheme(P, LOGW) {
+            return { density: 1 / P, logw: LOGW, phase: -(1.5 / P + LOGW * Math.log2(2.5)) };
+        }
+
+        // Colorize rows [y0,y1) of a W-wide image from the grid fields (gw x gh, cell size k).
+        // p = { lut, density (cycles per unit mu), logw (cycles per doubling of mu), phase, relief, interior, slope }
+        function colorize(mu, rf, gw, gh, k, W, y0, y1, img32, p) {
+            const lut = p.lut, N = lut.length, dens = p.density, logw = p.logw || 0, ph = p.phase;
+            const interior = p.interior >>> 0, ir = interior & 255, ig = (interior >> 8) & 255, ib = (interior >> 16) & 255;
+            const relief = p.relief, slope = p.slope || 3.0, lx = -0.62, ly = -0.62;
+            // Anti-aliasing for the "dust" along the boundary: where neighbouring escape times disagree wildly, average the
+            // escape time over a (2R+1)^2 window before colouring (what supersampling would do). Smooth areas are untouched.
+            const R = p.smooth === undefined ? 0 : p.smooth, thr = p.noiseLo === undefined ? 0.35 : p.noiseLo, span = p.noiseSpan || 0.8;
             const inv = 1 / k;
-            // light from the upper-left
-            const lx = -0.62, ly = -0.62, strength = relief, slope = p.slope || 3.0;
             for (let y = y0; y < y1; y++) {
                 const gy = Math.min(gh - 1, (y * inv) | 0);
                 const row = gy * gw;
@@ -321,23 +331,53 @@
                 let o = y * W;
                 for (let x = 0; x < W; x++, o++) {
                     const gx = Math.min(gw - 1, (x * inv) | 0);
-                    const v = lf[row + gx];
-                    if (v < 0) { img32[o] = interior; continue; }
-                    let t = v * dens + ph;
+                    let m = mu[row + gx];
+                    let v = rf[row + gx];
+                    const gl = Math.max(0, gx - 1), gr = Math.min(gw - 1, gx + 1);
+                    if (m < 0) {
+                        // lone "interior" pixels in open exterior are just slow escapers / false positives: recolour them from neighbours
+                        let n = 0, sm = 0, sv = 0, ne = 0;
+                        for (let yy = Math.max(0, gy - 1); yy <= Math.min(gh - 1, gy + 1); yy++) {
+                            for (let xx = gl; xx <= gr; xx++) {
+                                if (yy === gy && xx === gx) continue;
+                                const q = mu[yy * gw + xx];
+                                if (q < 0) n++; else { sm += q; sv += rf[yy * gw + xx]; ne++; }
+                            }
+                        }
+                        if (n > 2 || ne === 0) { img32[o] = interior; continue; }
+                        m = sm / ne; v = sv / ne;
+                    }
+                    let a = rf[row + gl], b = rf[row + gr], u = rf[up + gx], d = rf[dn + gx];
+                    if (a < 0) a = v; if (b < 0) b = v; if (u < 0) u = v; if (d < 0) d = v;
+                    let vv = v, inFrac = 0;
+                    if (R > 0) {
+                        const rough = Math.max(v, a, b, u, d) - Math.min(v, a, b, u, d);
+                        if (rough > thr) {
+                            const f = Math.min(1, (rough - thr) / span);
+                            let sum = 0, cnt = 0, tot = 0;
+                            const y0w = Math.max(0, gy - R), y1w = Math.min(gh - 1, gy + R), x0w = Math.max(0, gx - R), x1w = Math.min(gw - 1, gx + R);
+                            for (let yy = y0w; yy <= y1w; yy++) {
+                                const r0 = yy * gw;
+                                for (let xx = x0w; xx <= x1w; xx++) { tot++; const q = rf[r0 + xx]; if (q >= 0) { sum += q; cnt++; } }
+                            }
+                            if (cnt > 0) vv = v + (sum / cnt - v) * f;
+                            inFrac = 0;      // part of the window that is inside the set -> soft black edge
+                        }
+                    }
+                    let t = m * dens + logw * vv + ph;
                     t -= Math.floor(t);
                     let c = lut[(t * N) | 0];
-                    if (strength > 0) {
-                        const gl = Math.max(0, gx - 1), gr = Math.min(gw - 1, gx + 1);
-                        let a = lf[row + gl], b = lf[row + gr], u = lf[up + gx], d = lf[dn + gx];
-                        if (a < 0) a = v; if (b < 0) b = v; if (u < 0) u = v; if (d < 0) d = v;
-                        // height field slopes (per grid cell); soft-limited so filaments don't blow out
+                    if (relief > 0) {
                         let sx = (b - a) * slope, sy = (d - u) * slope;
-                        const m = Math.sqrt(sx * sx + sy * sy);
-                        if (m > 1) { sx /= m; sy /= m; }
-                        const lit = (sx * lx + sy * ly); // -1..1
-                        const sh = 1 + strength * lit * 0.9;
+                        const mg = Math.sqrt(sx * sx + sy * sy);
+                        if (mg > 1) { sx /= mg; sy /= mg; }
+                        const sh = 1 + relief * (sx * lx + sy * ly) * 0.9;
                         const r = (c & 255) * sh, g = ((c >> 8) & 255) * sh, bl = ((c >> 16) & 255) * sh;
                         c = (255 << 24) | ((bl > 255 ? 255 : bl < 0 ? 0 : bl) << 16) | ((g > 255 ? 255 : g < 0 ? 0 : g) << 8) | (r > 255 ? 255 : r < 0 ? 0 : r);
+                    }
+                    if (inFrac > 0) {
+                        const r = (c & 255) + (ir - (c & 255)) * inFrac, g = ((c >> 8) & 255) + (ig - ((c >> 8) & 255)) * inFrac, bl = ((c >> 16) & 255) + (ib - ((c >> 16) & 255)) * inFrac;
+                        c = (255 << 24) | (bl << 16) | (g << 8) | r;
                     }
                     img32[o] = c;
                 }
@@ -347,7 +387,7 @@
         if (typeof module !== 'undefined') {
             module.exports = {
                 CP, MIN_SCALE, BAIL2, dtoFixed, fixedToD, decToFixed, fixedToDec, ldexp, precisionBits,
-                computeRefOrbit, computeRefAt, iterBudget, PALETTES, buildLUT, viewNorm, muToH, colorize
+                computeRefOrbit, computeRefAt, iterBudget, PALETTES, buildLUT, muToRelief, globalScheme, colorize
             };
         }
 
@@ -385,33 +425,42 @@
             const progressEl = document.getElementById('progress');
 
             function updateResetButton() {
-                // Reset Zoom remains a permanent, consistently styled toolbar button.
-                resetBtn.textContent = 'Reset Zoom';
+                if (scale !== initialScale || center.x !== initialCenter.x || center.y !== initialCenter.y) {
+                    resetBtn.innerText = 'Reset Zoom';
+                    resetBtn.style.opacity = 1;
+                } else {
+                    resetBtn.innerText = 'Click and drag to zoom';
+                    resetBtn.style.opacity = 0.5;
+                }
             }
 
             // ===== colors =====
-            const col = { pal: 0, lut: null, density: 0.1, phase: 0, relief: 0, interior: 0xff000000 };
+            // ONE global colour scheme: colour depends only on the pixel's escape time, never on the view, so colours stay
+            // continuous while zooming (see globalScheme in the core). cycOff is the 'Animate colors' offset.
+            const SCHEME = globalScheme(1e9, 0.28);   // colour density: LOWER = fewer colours / calmer, higher = more bands
+            let cycOff = 0;
+            const col = { pal: 0, lut: null, density: SCHEME.density, logw: SCHEME.logw, phase: SCHEME.phase, relief: 0, interior: 0xff000000 };
             function setPalette(i) {
                 col.pal = (i + PALETTES.length) % PALETTES.length;
                 col.lut = buildLUT(PALETTES[col.pal].stops);
-                palBtn.textContent = PALETTES[col.pal].name;
+                palBtn.textContent = 'Theme: ' + PALETTES[col.pal].name;
             }
             setPalette(0);
 
             let img = ctx.createImageData(width, height), img32 = new Uint32Array(img.data.buffer);
-            let disp = null;            // { h, gw, gh, k, W, H }: the colour field currently on screen
+            let disp = null;            // { mu, rf, gw, gh, k, W, H }: the field currently on screen (mu = escape time, rf = lighting height)
             const offC = document.createElement('canvas'), offCtx = offC.getContext('2d');
             function repaint() {
                 if (!disp || disp.W !== width || disp.H !== height) return;
                 if (disp.k === 1) {
-                    colorize(disp.h, disp.gw, disp.gh, 1, width, 0, height, img32, col);
+                    colorize(disp.mu, disp.rf, disp.gw, disp.gh, 1, width, 0, height, img32, col);
                     ctx.putImageData(img, 0, 0);
                 } else {
                     // preview pass: colour the small grid, let the browser upscale it smoothly (no blocky pixels)
                     offC.width = disp.gw; offC.height = disp.gh;
                     const oi = offCtx.createImageData(disp.gw, disp.gh);
-                    colorize(disp.h, disp.gw, disp.gh, 1, disp.gw, 0, disp.gh, new Uint32Array(oi.data.buffer),
-                        Object.assign({}, col, { slope: 1 / disp.k }));
+                    colorize(disp.mu, disp.rf, disp.gw, disp.gh, 1, disp.gw, 0, disp.gh, new Uint32Array(oi.data.buffer),
+                        Object.assign({}, col, { slope: 3 / disp.k }));
                     offCtx.putImageData(oi, 0, 0);
                     ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
                     ctx.drawImage(offC, 0, 0, disp.gw * disp.k, disp.gh * disp.k);
@@ -491,11 +540,6 @@
             //   4. full-resolution pass, painted tile by tile (centre first)
             let viewId = 0, passCounter = 0, cur = null;
             let stats = { ms: 0, refL: 0, maxIter: 0, refTag: '' };
-
-            // Keep the first view's colour range for the lifetime of this page.
-            // Zooming changes the fractal detail, not the mapping from iteration
-            // counts to colours.
-            let globalColorNorm = null;
 
             function fmtZoom() {
                 const z = initialScale / scale;
@@ -605,43 +649,10 @@
                         broadcastRef(view, refA, 0, 0);
                         stats.refL = refA.L;
                     }
-                    let coarse;
-                    // Anchor the global colour range to zoom 0 (the page's
-                    // default centre and initialScale), never to a URL-hash view.
-                    // If the current view already is zoom 0, reuse its coarse pass.
-                    if (globalColorNorm === null) {
-                        const isZoom0 =
-                            view.sc === initialScale &&
-                            view.cx === initialCenter.x &&
-                            view.cy === initialCenter.y;
-
-                        if (isZoom0) {
-                            coarse = await runPass(view, COARSE);
-                            globalColorNorm = viewNorm(coarse.mu);
-                        } else {
-                            const zoom0View = {
-                                v: view.v,
-                                W: view.W,
-                                H: view.H,
-                                sc: initialScale,
-                                cx: initialCenter.x,
-                                cy: initialCenter.y,
-                                cxd: fixedToD(initialCenter.x, CP),
-                                cyd: fixedToD(initialCenter.y, CP),
-                                maxIter: iterBudget(initialScale, initialScale, iterBoost),
-                                mode: 0
-                            };
-                            const zoom0Coarse = await runPass(zoom0View, COARSE);
-                            globalColorNorm = viewNorm(zoom0Coarse.mu);
-                            coarse = await runPass(view, COARSE);
-                        }
-                    } else {
-                        coarse = await runPass(view, COARSE);
-                    }
-                    view.norm = globalColorNorm;
-                    const hC = new Float32Array(coarse.mu.length);
-                    muToH(coarse.mu, globalColorNorm.lo, globalColorNorm.spread, hC);
-                    disp = { h: hC, gw: coarse.gw, gh: coarse.gh, k: coarse.k, W: view.W, H: view.H };
+                    const coarse = await runPass(view, COARSE);
+                    const rfC = new Float32Array(coarse.mu.length);
+                    muToRelief(coarse.mu, rfC);
+                    disp = { mu: coarse.mu, rf: rfC, gw: coarse.gw, gh: coarse.gh, k: coarse.k, W: view.W, H: view.H };
                     repaint();
                     setProgress(0.1);
                     if (opts.onCoarse) opts.onCoarse();
@@ -655,18 +666,19 @@
                         }
                     }
 
-                    const hFull = new Float32Array(view.W * view.H).fill(-1);
+                    const muFull = new Float32Array(view.W * view.H).fill(-1), rfFull = new Float32Array(view.W * view.H).fill(-1);
                     const total = Math.ceil(view.H / (view.mode ? 16 : 32));
                     let got = 0;
                     const full = await runPass(view, 1, (ys, ye, mu) => {
-                        muToH(mu, view.norm.lo, view.norm.spread, hFull.subarray(ys * view.W, ye * view.W));
+                        muFull.set(mu, ys * view.W);
+                        muToRelief(mu, rfFull.subarray(ys * view.W, ye * view.W));
                         if (view.W === width && view.H === height) {
-                            colorize(hFull, view.W, view.H, 1, view.W, ys, ye, img32, col);
+                            colorize(muFull, rfFull, view.W, view.H, 1, view.W, ys, ye, img32, col);
                             ctx.putImageData(img, 0, 0, 0, ys, view.W, ye - ys);
                         }
                         setProgress(0.1 + 0.9 * (++got / total));
                     });
-                    disp = { h: hFull, gw: view.W, gh: view.H, k: 1, W: view.W, H: view.H };
+                    disp = { mu: muFull, rf: rfFull, gw: view.W, gh: view.H, k: 1, W: view.W, H: view.H };
                     repaint();                              // one clean pass fixes tile-edge lighting
                     stats.ms = performance.now() - view.t0;
                     setProgress(1);
@@ -769,6 +781,7 @@
                 ctx.clearRect(0, 0, width, height);
                 canvas.style.transition = 'none';
                 canvas.style.transform = `translate(${-dxE / sE}px, ${-dyE / sE}px) scale(${1 / sE})`;
+                canvas.style.opacity = '0';
 
                 const ow = fromDrag ? parseFloat(overlay.style.width) || 0 : 0;
                 overlay.style.transition = `transform ${D}ms ${ease}, opacity ${D}ms ${ease}`;
@@ -776,8 +789,9 @@
 
                 let flying = false, previewReady = false, previewResolve;
                 const preview = new Promise(r => { previewResolve = r; });
-                // the old view fades out while everything is moving, as soon as there is a new view to fade into
-                const fadeOld = () => { if (flying && previewReady && token === zoomToken) copyCanvas.style.opacity = '0'; };
+                // the new view fades in ON TOP of the old one while everything is moving. The old frame stays under it
+                // everywhere the new one has not reached yet, so nothing ever goes black.
+                const fadeOld = () => { if (flying && previewReady && token === zoomToken) canvas.style.opacity = '1'; };
 
                 void copyCanvas.offsetWidth; void canvas.offsetWidth;   // commit the start state so the transitions run
                 requestAnimationFrame(() => {
@@ -785,7 +799,7 @@
                     flying = true;
                     copyCanvas.style.transition = `transform ${D}ms ${ease}, opacity ${D}ms ${ease}`;
                     copyCanvas.style.transform = `translate(${dxE}px, ${dyE}px) scale(${sE})`;
-                    canvas.style.transition = `transform ${D}ms ${ease}`;
+                    canvas.style.transition = `transform ${D}ms ${ease}, opacity ${D}ms ${ease}`;
                     canvas.style.transform = 'none';
                     // the drag rectangle is scaled about its own centre and slid onto the screen centre: it blows up with the zoom
                     if (ow > 0) overlay.style.transform = `translate(${dx / s}px, ${dy / s}px) scale(${sE})`;
@@ -808,6 +822,7 @@
                     copyCanvas.style.display = 'none';
                     canvas.style.transition = 'none';
                     canvas.style.transform = 'none';
+                    canvas.style.opacity = '1';
                     zooming = false;
                     saveHash();
                 });
@@ -827,16 +842,18 @@
             }
 
             let wheelAcc = 0, wheelT = null, wheelPos = null;
+            const fireWheel = () => {
+                if (zooming) { wheelT = setTimeout(fireWheel, 40); return; }   // flight still running: apply right after it
+                const f = Math.pow(1.0022, wheelAcc); wheelAcc = 0;
+                if (Math.abs(Math.log(f)) > 0.05) zoomAt(wheelPos.x, wheelPos.y, f);
+            };
             canvas.addEventListener('wheel', e => {
                 e.preventDefault();
                 if (locked) return;
                 wheelAcc += -e.deltaY;
                 wheelPos = { x: e.clientX, y: e.clientY };
                 clearTimeout(wheelT);
-                wheelT = setTimeout(() => {
-                    const f = Math.pow(1.0022, wheelAcc); wheelAcc = 0;
-                    if (Math.abs(Math.log(f)) > 0.05) zoomAt(wheelPos.x, wheelPos.y, f);
-                }, 60);
+                wheelT = setTimeout(fireWheel, 60);
             }, { passive: false });
             canvas.addEventListener('dblclick', e => zoomAt(e.clientX, e.clientY, e.shiftKey ? 1 / 3 : 3));
 
@@ -847,16 +864,14 @@
             });
             lockViewBtn.addEventListener('click', (e) => {
                 e.stopPropagation();
-                lockViewBtn.style.display = 'block';
                 locked = !locked;
-                if (locked) {
-                    lockViewBtn.innerText = 'Unlock View';
-                    lockViewBtn.style.opacity = 1;
-                } else {
-                    lockViewBtn.innerText = 'Lock View';
-                    lockViewBtn.style.opacity = 0.5;
-                }
+                lockViewBtn.textContent = locked ? 'Unlock view' : 'Lock view';
             });
+
+            // ===== menu: collapsed by default; closes itself when you start a drag =====
+            const menuEl = document.getElementById('menu');
+            document.getElementById('menuBtn').addEventListener('click', () => menuEl.classList.toggle('open'));
+            canvas.addEventListener('mousedown', () => menuEl.classList.remove('open'));
 
             // ===== theme button: click to change =====
             palBtn.addEventListener('click', () => { setPalette(col.pal + 1); repaint(); hud(); saveHash(); });
@@ -866,7 +881,8 @@
             function tick(t) {
                 if (!cycling) return;
                 if (disp && cur && cur.done && !zooming) {          // only once the frame is complete
-                    col.phase = (col.phase + (t - lastT) * 0.00006) % 1;
+                    cycOff = (cycOff + (t - lastT) * 0.00006) % 1;
+                    col.phase = SCHEME.phase + cycOff;
                     repaint();
                 }
                 lastT = t;
@@ -874,7 +890,7 @@
             }
             cycBtn.addEventListener('click', () => {
                 cycling = !cycling;
-                cycBtn.classList.toggle('on', cycling);
+                cycBtn.textContent = cycling ? 'Stop animating' : 'Animate colors';
                 if (cycling) { lastT = performance.now(); requestAnimationFrame(tick); }
             });
 
