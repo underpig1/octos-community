@@ -1,0 +1,7 @@
+{
+  "name": "Pixel Valley",
+  "author": "Octos",
+  "description": "A slowly scrolling pixel-art valley that moves through four seasons: blossoms and rain in spring, a flower-filled meadow in summer, golden leaves and pumpkins in autumn, and a snowy pine camp in winter. Follows the time of day with sunsets, lantern-lit windows, fireflies and starry nights.",
+  "image": "assets/thumbnail.png",
+  "version": "1.0.0"
+}
