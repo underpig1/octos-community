@@ -181,6 +181,15 @@ A simple particle animation. Click to add particles.
 <br>
 <br>
 <br>
+<img src='images\Pixel Valley-image-thumbnail.png' alt='Pixel Valley' width='300px'>
+
+### Pixel Valley - By Octos
+A slowly scrolling pixel-art valley that moves through four seasons: blossoms and rain in spring, a flower-filled meadow in summer, golden leaves and pumpkins in autumn, and a snowy pine camp in winter. Follows the time of day with sunsets, lantern-lit windows, fireflies and starry nights.
+
+[Preview in browser](https://underpig1.github.io/octos-community/src/PixelValley)
+<br>
+<br>
+<br>
 <img src='images\Simple Mountains-image-preview.png' alt='Simple Mountains' width='300px'>
 
 ### Simple Mountains - By SquiEmperor

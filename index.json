@@ -252,6 +252,17 @@
         "browserPath": "https://underpig1.github.io/octos-community/src/particles"
     },
     {
+        "name": "Pixel Valley",
+        "author": "Octos",
+        "description": "A slowly scrolling pixel-art valley that moves through four seasons: blossoms and rain in spring, a flower-filled meadow in summer, golden leaves and pumpkins in autumn, and a snowy pine camp in winter. Follows the time of day with sunsets, lantern-lit windows, fireflies and starry nights.",
+        "image": "assets/thumbnail.png",
+        "version": "1.0.0",
+        "zipPath": "build\\PixelValley.zip",
+        "folderPath": "src\\PixelValley",
+        "imagePath": "images\\Pixel Valley-image-thumbnail.png",
+        "browserPath": "https://underpig1.github.io/octos-community/src/PixelValley"
+    },
+    {
         "name": "Simple Mountains",
         "author": "SquiEmperor",
         "description": "Simple scrolling mountain landscape.",
