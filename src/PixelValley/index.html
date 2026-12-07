@@ -2,11 +2,11 @@
 <html><head><meta charset="utf-8"><title>Pixel Valley</title>
 <style>
 html,body{margin:0;height:100%;overflow:hidden;background:#000}
-#ui{position:fixed;top:8px;right:8px;z-index:5;display:flex;gap:6px;opacity:.28;transition:opacity .3s}#ui:hover{opacity:1}select{background:rgba(30,18,24,.72);color:#f6dcc0;border:1px solid rgba(255,200,150,.3);border-radius:6px;font:12px sans-serif;padding:3px 6px}
+#ui{position:fixed;top:8px;right:8px;z-index:5;display:flex;gap:6px;opacity:.28;transition:opacity .3s}#ui:hover{opacity:1}button{background:rgba(30,18,24,.72);color:#f6dcc0;border:1px solid rgba(255,200,150,.3);border-radius:6px;font:12px sans-serif;padding:4px 9px;cursor:pointer;white-space:nowrap}button:hover{background:rgba(60,36,44,.85)}button:active{transform:translateY(1px)}
 canvas{position:absolute;left:0;top:0;image-rendering:pixelated}
 #v{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,transparent 55%,rgba(0,0,0,.28))}
 </style></head>
-<body><canvas id="c"></canvas><div id="ui"><select id="ss" title="Season"></select><select id="tt" title="Time of day"></select><select id="sp" title="Speed"></select><select id="zz" title="Zoom"></select></div><div id="v"></div>
+<body><canvas id="c"></canvas><div id="ui"><button id="ss" title="Season (click to cycle)"></button><button id="tt" title="Time of day (click to cycle)"></button><button id="sp" title="Speed (click to cycle)"></button><button id="zz" title="Zoom (click to cycle)"></button></div><div id="v"></div>
 <script>
 // ---------- config (Octos options write into window.cfg) ----------
 const KEY='pixelValley4',SAVED=['scene','time','speed','zoom'];
@@ -374,9 +374,9 @@ function frame(ms){requestAnimationFrame(frame);
     X.globalAlpha=a;rect(bx|0,by|0,2,2,'#fff3a0');X.globalAlpha=a*.15;rect((bx-2)|0,(by-2)|0,6,6,'#ffe070');X.globalAlpha=1}}}
 }
 
-const ui=(id,list,key,after)=>{const e=document.getElementById(id);list.forEach(v=>{const[l,val]=Array.isArray(v)?v:[v,v];e.add(new Option(l,val))});
- e.value=String(cfg[key]);if(e.selectedIndex<0)e.selectedIndex=0;
- e.onchange=()=>{cfg[key]=typeof cfg[key]=='number'?+e.value:e.value;saveCfg();after&&after()}};
+const ui=(id,list,key,after)=>{const e=document.getElementById(id),Ls=list.map(v=>Array.isArray(v)?v:[v,v]),
+ idx=()=>{const i=Ls.findIndex(([l,v])=>String(v)==String(cfg[key]));return i<0?0:i},sync=()=>{e.textContent=Ls[idx()][0]};
+ e.onclick=()=>{const v=Ls[(idx()+1)%Ls.length][1];cfg[key]=typeof cfg[key]=='number'?+v:v;sync();saveCfg();after&&after()};sync()};
 ui('ss',SN,'scene');ui('tt',['Auto','Midday','Dusk','Night'],'time');
 ui('sp',[['Very slow',2.5],['Slow',5],['Normal',12],['Fast',20]],'speed');
 ui('zz',[['Zoom 1x',2],['Zoom 2x',3],['Zoom 3x',4]],'zoom',()=>{rs();CD.clear();G.clear()});
