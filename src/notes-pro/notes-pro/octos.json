@@ -1,0 +1,8 @@
+{
+    "name": "Notes pro",
+    "author": "karyll · based on Notes by Octos",
+    "description": "An enhanced fork of Notes, originally created by Octos. Adds named archives, clipboard text and image notes, movable and resizable content, and light/dark whiteboard modes.",
+    "entry": "index.html",
+    "image": "image-notes-pro.png",
+    "preview": "image-notes-pro.png"
+}

@@ -1,0 +1,1897 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <title>Notes pro</title>
+    <link href="https://cdn.jsdelivr.net/npm/remixicon@4.5.0/fonts/remixicon.css" rel="stylesheet" />
+    <style>
+        html,
+        body {
+            margin: 0;
+            padding: 0;
+            height: 100vh;
+            overflow: hidden;
+            background: #fff;
+            font-family: Arial, sans-serif;
+            user-select: none;
+            transition: background-color 0.3s, color 0.3s;
+            color: #000;
+        }
+
+        body.dark {
+            background: #121212;
+            color: #eee;
+        }
+
+        #toolbar {
+            position: fixed;
+            top: 10px;
+            left: 50%;
+            transform: translateX(-50%) translateY(10px);
+            background: rgba(255, 255, 255, 0.9);
+            border-radius: 5px;
+            box-shadow: 0 2px 5px rgba(0, 0, 0, 0.2);
+            display: flex;
+            padding: 5px 10px;
+            z-index: 10;
+            align-items: center;
+            user-select: none;
+            transition: background-color 0.3s, color 0.3s;
+            border: 1px solid #555;
+            opacity: 0;
+            transition: opacity 0.3s ease, transform 0.3s ease;
+        }
+
+        #toolbar.active {
+            opacity: 1;
+            transform: translateX(-50%);
+        }
+
+        body.dark #toolbar {
+            background: rgba(30, 30, 30, 0.9);
+            color: #eee;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.7);
+        }
+
+        #canvas {
+            display: block;
+            touch-action: none;
+            cursor: crosshair;
+            background: transparent;
+            transition: background-color 0.3s;
+        }
+
+        body.dark #canvas {
+            background: #121212;
+        }
+
+        #textLayer {
+            position: fixed;
+            inset: 0;
+            z-index: 5;
+            pointer-events: none;
+        }
+
+        #imageLayer {
+            position: fixed;
+            inset: 0;
+            z-index: 4;
+            pointer-events: none;
+        }
+
+        .text-note-wrapper {
+            position: absolute;
+            pointer-events: none;
+        }
+
+        .image-note-wrapper {
+            position: absolute;
+            pointer-events: none;
+        }
+
+        .text-note {
+            position: relative;
+            display: block;
+            min-width: 1ch;
+            max-width: calc(100vw - 24px);
+            padding: 2px 4px;
+            box-sizing: border-box;
+            border: 0;
+            border-radius: 4px;
+            outline: none;
+            resize: none;
+            overflow: hidden;
+            background: transparent;
+            color: #000;
+            font: 22px/1.35 Arial, sans-serif;
+            white-space: pre-wrap;
+            overflow-wrap: anywhere;
+            cursor: default;
+            user-select: text;
+            pointer-events: none;
+        }
+
+        .pasted-image {
+            display: block;
+            max-width: calc(100vw - 24px);
+            max-height: calc(100vh - 24px);
+            border-radius: 6px;
+            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.24);
+            pointer-events: none;
+            user-select: none;
+        }
+
+        .note-delete {
+            position: absolute;
+            top: -11px;
+            right: -11px;
+            z-index: 1;
+            display: none;
+            width: 22px;
+            height: 22px;
+            align-items: center;
+            justify-content: center;
+            padding: 0;
+            border: 1px solid #555;
+            border-radius: 50%;
+            background: rgba(255, 255, 255, 0.94);
+            color: #333;
+            font: 16px/1 Arial, sans-serif;
+            cursor: pointer;
+            box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+        }
+
+        body.editing-notes .note-delete {
+            display: flex;
+            pointer-events: auto;
+        }
+
+        .note-drag-handle {
+            position: absolute;
+            top: -11px;
+            left: -11px;
+            z-index: 1;
+            display: none;
+            width: 22px;
+            height: 22px;
+            align-items: center;
+            justify-content: center;
+            padding: 0;
+            border: 1px solid #555;
+            border-radius: 50%;
+            background: rgba(255, 255, 255, 0.94);
+            color: #333;
+            font: 16px/1 Arial, sans-serif;
+            cursor: move;
+            touch-action: none;
+            box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+        }
+
+        body.editing-notes .note-drag-handle {
+            display: flex;
+            pointer-events: auto;
+        }
+
+        .image-resize-handle,
+        .text-resize-handle {
+            position: absolute;
+            right: -11px;
+            bottom: -11px;
+            z-index: 1;
+            display: none;
+            width: 34px;
+            height: 34px;
+            padding: 0;
+            border: 0;
+            background: transparent;
+            cursor: nwse-resize;
+            touch-action: none;
+            filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.75));
+        }
+
+        .image-resize-handle::before,
+        .image-resize-handle::after,
+        .text-resize-handle::before,
+        .text-resize-handle::after {
+            position: absolute;
+            display: block;
+            content: '';
+            background: #fff;
+            border-radius: 999px;
+            pointer-events: none;
+        }
+
+        .image-resize-handle::before,
+        .text-resize-handle::before {
+            right: 3px;
+            bottom: 3px;
+            width: 24px;
+            height: 4px;
+        }
+
+        .image-resize-handle::after,
+        .text-resize-handle::after {
+            right: 3px;
+            bottom: 3px;
+            width: 4px;
+            height: 24px;
+        }
+
+        body.editing-notes .image-resize-handle,
+        body.editing-notes .text-resize-handle {
+            display: flex;
+            pointer-events: auto;
+        }
+
+        body.dark .note-delete {
+            border-color: #aaa;
+            background: rgba(36, 36, 36, 0.96);
+            color: #fff;
+        }
+
+        body.dark .note-drag-handle {
+            border-color: #aaa;
+            background: rgba(36, 36, 36, 0.96);
+            color: #fff;
+        }
+
+        .text-note:focus {
+            background: rgba(255, 255, 255, 0.78);
+            box-shadow: 0 0 0 1px #555;
+        }
+
+        body.dark .text-note:focus {
+            background: rgba(18, 18, 18, 0.82);
+            box-shadow: 0 0 0 1px #aaa;
+        }
+
+        #pasteNotice {
+            position: fixed;
+            left: 50%;
+            bottom: 18px;
+            z-index: 20;
+            max-width: min(80vw, 480px);
+            padding: 8px 12px;
+            border-radius: 6px;
+            background: rgba(20, 20, 20, 0.85);
+            color: #fff;
+            font: 13px/1.35 Arial, sans-serif;
+            opacity: 0;
+            pointer-events: none;
+            transform: translate(-50%, 8px);
+            transition: opacity 0.2s ease, transform 0.2s ease;
+        }
+
+        #pasteNotice.active {
+            opacity: 1;
+            transform: translate(-50%, 0);
+        }
+
+        .ui-picker {
+            display: flex;
+            gap: 5px;
+        }
+
+        .archive-picker {
+            position: relative;
+            align-items: center;
+        }
+
+        .archive-menu {
+            position: absolute;
+            top: 36px;
+            left: 0;
+            z-index: 30;
+            display: none;
+            width: 236px;
+            max-height: min(320px, calc(100vh - 60px));
+            padding: 5px;
+            border: 1px solid #bbb;
+            border-radius: 6px;
+            background: rgba(255, 255, 255, 0.9);
+            color: #333;
+            box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18);
+            backdrop-filter: blur(12px);
+        }
+
+        .archive-menu.open {
+            display: block;
+        }
+
+        .archive-list {
+            max-height: min(254px, calc(100vh - 126px));
+            overflow-y: auto;
+        }
+
+        .archive-row {
+            display: flex;
+            align-items: center;
+            gap: 3px;
+            min-width: 0;
+            padding: 2px;
+            border-radius: 4px;
+        }
+
+        .archive-row.active {
+            background: rgba(85, 85, 85, 0.1);
+        }
+
+        .archive-name-btn {
+            min-width: 0;
+            flex: 1;
+            height: 28px;
+            padding: 0 7px;
+            overflow: hidden;
+            border: 0;
+            border-radius: 4px;
+            background: transparent;
+            color: inherit;
+            font: 13px/1 Arial, sans-serif;
+            text-align: left;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            cursor: pointer;
+        }
+
+        .archive-name-btn:hover,
+        .archive-row-action:hover,
+        .archive-add-btn:hover {
+            background: rgba(85, 85, 85, 0.12);
+        }
+
+        .archive-row-action {
+            display: flex;
+            width: 28px;
+            height: 28px;
+            align-items: center;
+            justify-content: center;
+            padding: 0;
+            border: 0;
+            border-radius: 4px;
+            background: transparent;
+            color: inherit;
+            font-size: 14px;
+            cursor: pointer;
+        }
+
+        .archive-add-btn {
+            display: flex;
+            width: 100%;
+            height: 30px;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            margin-top: 4px;
+            padding: 0;
+            border: 0;
+            border-top: 1px solid #ccc;
+            background: transparent;
+            color: inherit;
+            font: 13px/1 Arial, sans-serif;
+            cursor: pointer;
+        }
+
+        body.dark .archive-menu {
+            border-color: #666;
+            background: rgba(30, 30, 30, 0.9);
+            color: #eee;
+            box-shadow: 0 6px 18px rgba(0, 0, 0, 0.6);
+        }
+
+        body.dark .archive-row.active {
+            background: rgba(255, 255, 255, 0.12);
+        }
+
+        body.dark .archive-name-btn:hover,
+        body.dark .archive-row-action:hover,
+        body.dark .archive-add-btn:hover {
+            background: rgba(255, 255, 255, 0.12);
+        }
+
+        body.dark .archive-add-btn {
+            border-top-color: #555;
+        }
+
+        .colorCircle {
+            width: 24px;
+            height: 24px;
+            border-radius: 50%;
+            outline: 1px solid transparent;
+            cursor: pointer;
+            box-sizing: border-box;
+            transition: outline-color 0.3s, background-color 0.3s;
+        }
+
+        .colorCircle.active {
+            outline-color: #555;
+        }
+
+        body.dark .colorCircle.active {
+            outline-color: #aaa;
+        }
+
+        .colorCircle.black {
+            background: #000;
+            transition: background-color 0.3s;
+        }
+
+        body.dark .colorCircle.black {
+            background: #fff;
+        }
+
+        .thicknessCircle {
+            width: 28px;
+            height: 28px;
+            border-radius: 50%;
+            cursor: pointer;
+            border: 1px solid transparent;
+            box-sizing: border-box;
+            position: relative;
+            transition: border-color 0.3s, background-color 0.3s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        body.dark .thicknessCircle {
+            border-color: transparent;
+        }
+
+        .thicknessCircle.active {
+            border-color: #555;
+        }
+
+        body.dark .thicknessCircle.active {
+            border-color: #aaa;
+        }
+
+        .thicknessLine {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            background: black;
+            transform-origin: center;
+            transform: translate(-50%, -50%) rotate(45deg);
+            border-radius: 999px;
+            transition: background-color 0.3s;
+        }
+
+        body.dark .thicknessLine {
+            background: white;
+        }
+
+        .circleBtn {
+            width: 28px;
+            height: 28px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 12pt;
+            background: transparent;
+            color: #555;
+            border: 1px solid transparent;
+            transition: border-color 0.3s, color 0.3s;
+            box-sizing: border-box;
+            margin: 0;
+        }
+
+        .circleBtn.active {
+            border-color: #555;
+            color: #000;
+            background: transparent;
+        }
+
+        .circleBtn:disabled {
+            cursor: not-allowed;
+            opacity: 0.35;
+        }
+
+        body.dark .circleBtn {
+            background: transparent;
+            color: #eee;
+            border: 1px solid transparent;
+        }
+
+        body.dark .circleBtn.active {
+            border-color: #aaa;
+            color: #eee;
+            background: transparent;
+        }
+
+        .circleBtn i {
+            display: block;
+            margin: 0 auto;
+        }
+
+        .toolbar-separator {
+            width: 1px;
+            height: 28px;
+            background: #bbb;
+            margin: 0 15px;
+            border-radius: 1px;
+            align-self: center;
+        }
+
+        body.dark .toolbar-separator {
+            background: #555;
+        }
+
+        .drawBtn {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            gap: 10px;
+            width: fit-content;
+            padding: 15px;
+            font-size: 10pt;
+            font-weight: normal;
+            border-radius: 4px;
+            border: 1px solid #555;
+            color: #555;
+            background: white;
+            opacity: 0.5;
+        }
+
+        #drawHint {
+            position: absolute;
+            opacity: 0.5;
+            width: 500px;
+            top: 75px;
+            right: 75px;
+            opacity: 0;
+            transition: opacity 0.3s ease;
+            pointer-events: none;
+        }
+
+        #drawHint.active {
+            opacity: 0.5;
+        }
+    </style>
+</head>
+
+<body>
+    <div id="toolbar">
+        <div id="toolPicker" class="ui-picker">
+            <button id="penBtn" class="circleBtn active" aria-label="Pen"><i class="ri-pencil-line"></i></button>
+            <button id="pasteBtn" class="circleBtn" aria-label="Paste copied text" title="Paste copied text"><i class="ri-clipboard-line"></i></button>
+            <button id="imagePasteBtn" class="circleBtn" aria-label="Paste copied image" title="Paste copied image"><i class="ri-image-line"></i></button>
+            <button id="eraseBtn" class="circleBtn" aria-label="Erase"><i class="ri-eraser-line"></i></button>
+        </div>
+        <div class="toolbar-separator"></div>
+        <div id="archivePicker" class="ui-picker archive-picker">
+            <button id="archiveMenuBtn" class="circleBtn" aria-label="打开存档" title="存档" aria-expanded="false"><i class="ri-file-text-line"></i></button>
+            <div id="archiveMenu" class="archive-menu" role="menu">
+                <div id="archiveList" class="archive-list"></div>
+                <button id="archiveNewBtn" class="archive-add-btn" aria-label="新建存档" title="新建存档"><i class="ri-add-line"></i><span>新建存档</span></button>
+            </div>
+        </div>
+        <div class="toolbar-separator"></div>
+        <div id="colorPicker" class="ui-picker" title="Select Color">
+            <div class="colorCircle black active" data-color="#000"></div>
+            <div class="colorCircle" style="background: #a3bffa;" data-color="#a3bffa"></div>
+            <div class="colorCircle" style="background: #ff9a9e;" data-color="#ff9a9e"></div>
+            <div class="colorCircle" style="background: #a0f2c1;" data-color="#a0f2c1"></div>
+            <div class="colorCircle" style="background: #b5a6f0;" data-color="#b5a6f0"></div>
+            <div class="colorCircle" style="background: #ffe5a0;" data-color="#ffe5a0"></div>
+        </div>
+        <div class="toolbar-separator"></div>
+        <div id="thicknessPicker" class="ui-picker" title="Select Thickness">
+        </div>
+        <div class="toolbar-separator"></div>
+        <div class="ui-picker">
+            <button id="clearBtn" class="circleBtn" aria-label="Clear"><i class="ri-delete-bin-7-line"></i></button>
+            <button id="darkModeToggle" class="circleBtn" aria-label="Toggle Dark Mode"><i
+                    class="ri-moon-line"></i></button>
+        </div>
+    </div>
+    <button id="drawToggle" class="circleBtn drawBtn" aria-label="Toggle Draw Mode"><i class="ri-palette-line"></i><span>Enter
+        draw mode</span></button>
+    <img id="drawHint" src="hint.png" />
+
+    <canvas id="canvas"></canvas>
+    <div id="imageLayer" aria-label="Pasted images"></div>
+    <div id="textLayer" aria-label="Text notes"></div>
+    <div id="pasteNotice" role="status" aria-live="polite"></div>
+
+    <script src="https://cdn.jsdelivr.net/npm/octos@latest/octos.min.js"></script>
+
+    <script>
+        (() => {
+            const canvas = document.getElementById('canvas');
+            const ctx = canvas.getContext('2d');
+            const penBtn = document.getElementById('penBtn');
+            const pasteBtn = document.getElementById('pasteBtn');
+            const imagePasteBtn = document.getElementById('imagePasteBtn');
+            const eraseBtn = document.getElementById('eraseBtn');
+            const clearBtn = document.getElementById('clearBtn');
+            const archivePicker = document.getElementById('archivePicker');
+            const archiveMenuBtn = document.getElementById('archiveMenuBtn');
+            const archiveMenu = document.getElementById('archiveMenu');
+            const archiveList = document.getElementById('archiveList');
+            const archiveNewBtn = document.getElementById('archiveNewBtn');
+            const colorPicker = document.getElementById('colorPicker');
+            const thicknessPicker = document.getElementById('thicknessPicker');
+            const darkModeToggle = document.getElementById('darkModeToggle');
+            const drawToggle = document.getElementById('drawToggle');
+            const toolbarElement = document.getElementById('toolbar');
+            const drawHint = document.getElementById('drawHint');
+            const imageLayer = document.getElementById('imageLayer');
+            const textLayer = document.getElementById('textLayer');
+            const pasteNotice = document.getElementById('pasteNotice');
+            const NOTES_STORAGE_KEY = 'minimal-drawing-v8';
+            const PREVIOUS_STORAGE_KEY = 'minimal-drawing-v7';
+            const LEGACY_STORAGE_KEY = 'minimal-drawing-v6';
+            const ARCHIVE_MANIFEST_STORAGE_KEY = 'notes-pro-archives-v1';
+            const ARCHIVE_STORAGE_PREFIX = 'notes-pro-archive-v1-';
+            const DEFAULT_ARCHIVE_ID = 'archive-default';
+            const IMAGE_DB_NAME = 'notes2-image-store';
+            const IMAGE_STORE_NAME = 'images';
+            const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
+            let active = false;
+            let pasteNoticeTimer = 0;
+
+            let w, h;
+            let strokes = [];
+            let textNotes = [];
+            let imageNotes = [];
+            let imageRenderVersion = 0;
+            let archiveState = null;
+            let currentStroke = null;
+            let tool = 'pen';
+            let drawing = false;
+
+            // Current pen color and thickness (base thickness added to velocity-based width)
+            let penColor = '#000000';
+            let baseThickness = 0;
+
+            // Thickness options for the UI (offsets in pixels)
+            const thicknessOptions = [0, 3, 6];
+
+            // Offscreen canvas & context for caching finished strokes
+            const offscreenCanvas = document.createElement('canvas');
+            const offscreenCtx = offscreenCanvas.getContext('2d');
+
+            // Dark mode flag
+            let darkMode = false;
+
+            function dist(a, b) {
+                return Math.sqrt((a.x - b.x) ** 2 + (a.y - b.y) ** 2);
+            }
+            function velocity(a, b) {
+                return dist(a, b) / (b.time - a.time || 1);
+            }
+            function lineWidthFromVelocity(v) {
+                const maxV = 1.5,
+                    minW = 1,
+                    maxW = 6;
+                const val = maxW - (v / maxV) * (maxW - minW);
+                return Math.max(minW, Math.min(maxW, val));
+            }
+
+            function resize() {
+                w = window.innerWidth;
+                h = window.innerHeight;
+
+                // Resize visible canvas
+                canvas.width = w * devicePixelRatio;
+                canvas.height = h * devicePixelRatio;
+                canvas.style.width = w + 'px';
+                canvas.style.height = h + 'px';
+                ctx.setTransform(1, 0, 0, 1, 0, 0);
+                ctx.scale(devicePixelRatio, devicePixelRatio);
+
+                // Resize offscreen canvas
+                offscreenCanvas.width = w * devicePixelRatio;
+                offscreenCanvas.height = h * devicePixelRatio;
+                offscreenCtx.setTransform(1, 0, 0, 1, 0, 0);
+                offscreenCtx.scale(devicePixelRatio, devicePixelRatio);
+
+                redrawOffscreen();
+                redraw();
+            }
+            window.addEventListener('resize', resize);
+            resize();
+
+            function smoothPoints(rawPoints, windowSize = 3) {
+                if (rawPoints.length < windowSize) return rawPoints.slice();
+
+                const smoothed = [];
+                for (let i = 0; i < rawPoints.length; i++) {
+                    let count = 0,
+                        sumX = 0,
+                        sumY = 0,
+                        sumT = 0;
+                    for (let j = i - windowSize + 1; j <= i; j++) {
+                        if (j >= 0) {
+                            sumX += rawPoints[j].x;
+                            sumY += rawPoints[j].y;
+                            sumT += rawPoints[j].time;
+                            count++;
+                        }
+                    }
+                    smoothed.push({
+                        x: sumX / count,
+                        y: sumY / count,
+                        time: sumT / count,
+                    });
+                }
+                return smoothed;
+            }
+
+            function mapColorForMode(color) {
+                // Only black <-> white switch in dark mode, else return color
+                if (!darkMode) return color;
+                if (color.toLowerCase() === '#000' || color.toLowerCase() === '#000000') return '#fff';
+                if (color.toLowerCase() === '#fff' || color.toLowerCase() === '#ffffff') return '#000';
+                return color;
+            }
+
+            function drawStrokeToCtx(context, points, faded, color, thickness) {
+                if (points.length === 0) return;
+                if (points.length === 1) {
+                    context.fillStyle = faded ? '#ccc' : mapColorForMode(color);
+                    const p = points[0];
+                    context.beginPath();
+                    context.arc(p.x, p.y, 2 + thickness, 0, Math.PI * 2);
+                    context.fill();
+                    return;
+                }
+
+                context.strokeStyle = faded ? '#ccc' : mapColorForMode(color);
+                context.lineCap = 'round';
+                context.lineJoin = 'round';
+
+                context.beginPath();
+
+                for (let i = 0; i < points.length - 1; i++) {
+                    const p0 = points[i];
+                    const p1 = points[i + 1];
+                    const midX = (p0.x + p1.x) / 2;
+                    const midY = (p0.y + p1.y) / 2;
+
+                    const v = velocity(p0, p1);
+                    context.lineWidth = lineWidthFromVelocity(v) + thickness;
+
+                    if (i === 0) {
+                        context.moveTo(p0.x, p0.y);
+                    }
+                    context.quadraticCurveTo(p0.x, p0.y, midX, midY);
+
+                    if (i === points.length - 2) {
+                        context.lineTo(p1.x, p1.y);
+                    }
+                    context.stroke();
+                    context.beginPath();
+                    context.moveTo(midX, midY);
+                }
+            }
+
+            function drawEraseStroke(stroke) {
+                if (stroke.length < 2) {
+                    if (stroke.length === 1) {
+                        if (darkMode) ctx.strokeStyle = '#111'
+                        else ctx.strokeStyle = '#fff';
+                        ctx.lineCap = 'round';
+                        ctx.lineJoin = 'round';
+                        ctx.lineWidth = 20;
+                        const p = stroke[0];
+                        ctx.beginPath();
+                        ctx.arc(p.x, p.y, 10, 0, Math.PI * 2);
+                        ctx.stroke();
+                    }
+                    return;
+                }
+                if (darkMode) ctx.strokeStyle = '#111'
+                else ctx.strokeStyle = '#fff';
+                ctx.lineCap = 'round';
+                ctx.lineJoin = 'round';
+                ctx.lineWidth = 20;
+
+                ctx.beginPath();
+                ctx.moveTo(stroke[0].x, stroke[0].y);
+                for (let i = 1; i < stroke.length; i++) {
+                    ctx.lineTo(stroke[i].x, stroke[i].y);
+                }
+                ctx.stroke();
+            }
+
+            function redrawOffscreen() {
+                offscreenCtx.clearRect(0, 0, w, h);
+                for (const stroke of strokes) {
+                    drawStrokeToCtx(
+                        offscreenCtx,
+                        stroke.points,
+                        false,
+                        stroke.color,
+                        stroke.thickness
+                    );
+                }
+            }
+
+            function redraw() {
+                ctx.clearRect(0, 0, w, h);
+                ctx.drawImage(offscreenCanvas, 0, 0, w, h);
+                updateDrawHint();
+            }
+
+            function openImageDB() {
+                return new Promise((resolve, reject) => {
+                    const request = indexedDB.open(IMAGE_DB_NAME, 1);
+                    request.onupgradeneeded = (event) => {
+                        const db = event.target.result;
+                        if (!db.objectStoreNames.contains(IMAGE_STORE_NAME)) {
+                            db.createObjectStore(IMAGE_STORE_NAME);
+                        }
+                    };
+                    request.onsuccess = () => resolve(request.result);
+                    request.onerror = () => reject(request.error);
+                });
+            }
+
+            async function storeImageBlob(key, blob) {
+                const db = await openImageDB();
+                return new Promise((resolve, reject) => {
+                    const transaction = db.transaction(IMAGE_STORE_NAME, 'readwrite');
+                    transaction.objectStore(IMAGE_STORE_NAME).put(blob, key);
+                    transaction.oncomplete = () => {
+                        db.close();
+                        resolve();
+                    };
+                    transaction.onerror = () => {
+                        db.close();
+                        reject(transaction.error);
+                    };
+                });
+            }
+
+            async function loadImageBlob(key) {
+                const db = await openImageDB();
+                return new Promise((resolve, reject) => {
+                    const transaction = db.transaction(IMAGE_STORE_NAME, 'readonly');
+                    const request = transaction.objectStore(IMAGE_STORE_NAME).get(key);
+                    request.onsuccess = () => {
+                        db.close();
+                        resolve(request.result || null);
+                    };
+                    request.onerror = () => {
+                        db.close();
+                        reject(request.error);
+                    };
+                });
+            }
+
+            async function deleteImageBlob(key) {
+                const db = await openImageDB();
+                return new Promise((resolve, reject) => {
+                    const transaction = db.transaction(IMAGE_STORE_NAME, 'readwrite');
+                    transaction.objectStore(IMAGE_STORE_NAME).delete(key);
+                    transaction.oncomplete = () => {
+                        db.close();
+                        resolve();
+                    };
+                    transaction.onerror = () => {
+                        db.close();
+                        reject(transaction.error);
+                    };
+                });
+            }
+
+            function getArchiveStorageKey(archiveId) {
+                return `${ARCHIVE_STORAGE_PREFIX}${archiveId}`;
+            }
+
+            function createDefaultArchiveState() {
+                return {
+                    activeId: DEFAULT_ARCHIVE_ID,
+                    archives: [{ id: DEFAULT_ARCHIVE_ID, name: '存档 1' }],
+                };
+            }
+
+            function normalizeArchiveName(name, fallback = '') {
+                const normalized = typeof name === 'string'
+                    ? name.trim().replace(/\s+/g, ' ').slice(0, 32)
+                    : '';
+                return normalized || fallback;
+            }
+
+            function normalizeArchiveState(candidate) {
+                if (!candidate || !Array.isArray(candidate.archives)) return null;
+
+                const ids = new Set();
+                const archives = candidate.archives.reduce((items, archive, index) => {
+                    if (!archive || typeof archive.id !== 'string' || ids.has(archive.id)) return items;
+                    ids.add(archive.id);
+                    items.push({
+                        id: archive.id,
+                        name: normalizeArchiveName(archive.name, `存档 ${index + 1}`),
+                    });
+                    return items;
+                }, []);
+
+                if (archives.length === 0) return null;
+                const activeId = archives.some((archive) => archive.id === candidate.activeId)
+                    ? candidate.activeId
+                    : archives[0].id;
+                return { activeId, archives };
+            }
+
+            function saveArchiveManifest() {
+                localStorage.setItem(ARCHIVE_MANIFEST_STORAGE_KEY, JSON.stringify(archiveState));
+            }
+
+            function renderArchiveControls() {
+                archiveList.replaceChildren();
+                const canDelete = archiveState.archives.length > 1;
+                archiveState.archives.forEach((archive) => {
+                    const row = document.createElement('div');
+                    row.className = 'archive-row';
+                    if (archive.id === archiveState.activeId) row.classList.add('active');
+
+                    const archiveNameBtn = document.createElement('button');
+                    archiveNameBtn.className = 'archive-name-btn';
+                    archiveNameBtn.type = 'button';
+                    archiveNameBtn.title = archive.name;
+                    archiveNameBtn.textContent = archive.name;
+                    archiveNameBtn.addEventListener('click', () => {
+                        switchArchive(archive.id);
+                        closeArchiveMenu();
+                    });
+
+                    const archiveRenameButton = document.createElement('button');
+                    archiveRenameButton.className = 'archive-row-action';
+                    archiveRenameButton.type = 'button';
+                    archiveRenameButton.setAttribute('aria-label', `重命名“${archive.name}”`);
+                    archiveRenameButton.title = '复制名称后重命名';
+                    archiveRenameButton.innerHTML = '<i class="ri-edit-line"></i>';
+                    archiveRenameButton.addEventListener('click', async (event) => {
+                        event.stopPropagation();
+                        await renameArchive(archive.id);
+                    });
+
+                    const archiveDeleteButton = document.createElement('button');
+                    archiveDeleteButton.className = 'archive-row-action';
+                    archiveDeleteButton.type = 'button';
+                    archiveDeleteButton.disabled = !canDelete;
+                    archiveDeleteButton.setAttribute('aria-label', `删除“${archive.name}”`);
+                    archiveDeleteButton.title = canDelete ? '删除存档' : '至少保留一个存档';
+                    archiveDeleteButton.innerHTML = '<i class="ri-delete-bin-line"></i>';
+                    archiveDeleteButton.addEventListener('click', (event) => {
+                        event.stopPropagation();
+                        deleteArchive(archive.id);
+                    });
+
+                    row.appendChild(archiveNameBtn);
+                    row.appendChild(archiveRenameButton);
+                    row.appendChild(archiveDeleteButton);
+                    archiveList.appendChild(row);
+                });
+            }
+
+            function toggleArchiveMenu() {
+                const isOpen = archiveMenu.classList.toggle('open');
+                archiveMenuBtn.classList.toggle('active', isOpen);
+                archiveMenuBtn.setAttribute('aria-expanded', String(isOpen));
+            }
+
+            function closeArchiveMenu() {
+                archiveMenu.classList.remove('open');
+                archiveMenuBtn.classList.remove('active');
+                archiveMenuBtn.setAttribute('aria-expanded', 'false');
+            }
+
+            function initializeArchives() {
+                let savedManifest = null;
+                try {
+                    const manifestData = localStorage.getItem(ARCHIVE_MANIFEST_STORAGE_KEY);
+                    savedManifest = manifestData ? normalizeArchiveState(JSON.parse(manifestData)) : null;
+                } catch {
+                    savedManifest = null;
+                }
+
+                if (savedManifest) {
+                    archiveState = savedManifest;
+                } else {
+                    archiveState = createDefaultArchiveState();
+                    const legacyData = localStorage.getItem(NOTES_STORAGE_KEY)
+                        || localStorage.getItem(PREVIOUS_STORAGE_KEY)
+                        || localStorage.getItem(LEGACY_STORAGE_KEY);
+                    if (legacyData) {
+                        localStorage.setItem(getArchiveStorageKey(archiveState.activeId), legacyData);
+                    }
+                    saveArchiveManifest();
+                }
+
+                renderArchiveControls();
+            }
+
+            function resetCurrentArchiveView() {
+                strokes = [];
+                textNotes = [];
+                imageNotes = [];
+                redrawOffscreen();
+                redraw();
+                renderTextNotes();
+                renderImageNotes();
+            }
+
+            function save() {
+                localStorage.setItem(getArchiveStorageKey(archiveState.activeId), JSON.stringify({
+                    strokes,
+                    textNotes,
+                    imageNotes,
+                }));
+                updateDrawHint();
+            }
+
+            function load() {
+                const data = localStorage.getItem(getArchiveStorageKey(archiveState.activeId));
+                if (!data) {
+                    resetCurrentArchiveView();
+                    return;
+                }
+                try {
+                    const savedNotes = JSON.parse(data);
+                    // Version 6 stored only the strokes array. Keep those drawings when
+                    // upgrading to the typed-note format.
+                    strokes = Array.isArray(savedNotes)
+                        ? savedNotes
+                        : Array.isArray(savedNotes.strokes) ? savedNotes.strokes : [];
+                    textNotes = Array.isArray(savedNotes.textNotes)
+                        ? savedNotes.textNotes.filter((note) => (
+                            note
+                            && typeof note.id === 'string'
+                            && typeof note.text === 'string'
+                            && Number.isFinite(note.x)
+                            && Number.isFinite(note.y)
+                        )).map((note) => ({
+                            ...note,
+                            color: typeof note.color === 'string' ? note.color : '#000000',
+                            fontSize: Number.isFinite(note.fontSize) ? note.fontSize : 22,
+                            width: Number.isFinite(note.width) ? note.width : undefined,
+                        }))
+                        : [];
+                    imageNotes = Array.isArray(savedNotes.imageNotes)
+                        ? savedNotes.imageNotes.filter((note) => (
+                            note
+                            && typeof note.id === 'string'
+                            && typeof note.imageKey === 'string'
+                            && Number.isFinite(note.x)
+                            && Number.isFinite(note.y)
+                            && Number.isFinite(note.width)
+                        ))
+                        : [];
+                    redrawOffscreen();
+                    redraw();
+                    renderTextNotes();
+                    renderImageNotes();
+                } catch {
+                    resetCurrentArchiveView();
+                }
+            }
+
+            function createArchiveId() {
+                const suffix = crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(16).slice(2);
+                return `archive-${Date.now()}-${suffix}`;
+            }
+
+            function switchArchive(archiveId) {
+                const archive = archiveState.archives.find((item) => item.id === archiveId);
+                if (!archive) {
+                    renderArchiveControls();
+                    return;
+                }
+                if (archive.id === archiveState.activeId) return;
+
+                save();
+                archiveState.activeId = archive.id;
+                saveArchiveManifest();
+                load();
+                renderArchiveControls();
+                showPasteNotice(`已切换到“${archive.name}”。`);
+            }
+
+            function getNextArchiveName() {
+                const usedNames = new Set(archiveState.archives.map((archive) => archive.name));
+                let index = archiveState.archives.length + 1;
+                let name = `存档 ${index}`;
+                while (usedNames.has(name)) {
+                    index += 1;
+                    name = `存档 ${index}`;
+                }
+                return name;
+            }
+
+            function createArchive() {
+                save();
+                const archive = { id: createArchiveId(), name: getNextArchiveName() };
+                archiveState.archives.push(archive);
+                archiveState.activeId = archive.id;
+                saveArchiveManifest();
+                localStorage.setItem(getArchiveStorageKey(archiveState.activeId), JSON.stringify({
+                    strokes: [],
+                    textNotes: [],
+                    imageNotes: [],
+                }));
+                load();
+                renderArchiveControls();
+                showPasteNotice(`已新建“${archive.name}”。复制新名称后点击铅笔即可重命名。`);
+            }
+
+            async function renameArchive(archiveId) {
+                const archive = archiveState.archives.find((item) => item.id === archiveId);
+                if (!archive) return;
+                if (!navigator.clipboard || !navigator.clipboard.readText) {
+                    showPasteNotice('此环境无法读取剪贴板，请先更新 Octos。');
+                    return;
+                }
+
+                try {
+                    const clipboardName = normalizeArchiveName(await navigator.clipboard.readText());
+                    if (!clipboardName) {
+                        showPasteNotice('请先复制新的存档名称，再点击重命名。');
+                        return;
+                    }
+                    archive.name = clipboardName;
+                    saveArchiveManifest();
+                    renderArchiveControls();
+                    showPasteNotice('存档已重命名。');
+                } catch {
+                    showPasteNotice('无法读取剪贴板，请先复制新的存档名称再试。');
+                }
+            }
+
+            function getArchiveImageKeys(archiveId) {
+                try {
+                    const data = localStorage.getItem(getArchiveStorageKey(archiveId));
+                    const savedNotes = data ? JSON.parse(data) : null;
+                    return savedNotes && Array.isArray(savedNotes.imageNotes)
+                        ? savedNotes.imageNotes
+                            .filter((note) => note && typeof note.imageKey === 'string')
+                            .map((note) => note.imageKey)
+                        : [];
+                } catch {
+                    return [];
+                }
+            }
+
+            function deleteArchive(archiveId) {
+                if (archiveState.archives.length <= 1) {
+                    showPasteNotice('至少保留一个存档。');
+                    return;
+                }
+
+                const archive = archiveState.archives.find((item) => item.id === archiveId);
+                if (!archive || !window.confirm(`删除“${archive.name}”及其中的所有内容？`)) return;
+
+                const imageKeys = getArchiveImageKeys(archive.id);
+                const wasActive = archive.id === archiveState.activeId;
+                archiveState.archives = archiveState.archives.filter((item) => item.id !== archive.id);
+                if (wasActive) archiveState.activeId = archiveState.archives[0].id;
+                localStorage.removeItem(getArchiveStorageKey(archive.id));
+                saveArchiveManifest();
+                if (wasActive) load();
+                renderArchiveControls();
+                Promise.all(imageKeys.map((key) => deleteImageBlob(key).catch(() => undefined)));
+                showPasteNotice(`已删除“${archive.name}”。`);
+            }
+
+            initializeArchives();
+            load();
+
+            function noteTextFromElement(element) {
+                return (element.value || '').replace(/\r/g, '');
+            }
+
+            function updateTextInteractivity() {
+                document.body.classList.remove('text-mode');
+                document.body.classList.toggle('editing-notes', active);
+                textLayer.querySelectorAll('.text-note').forEach((element) => {
+                    element.readOnly = true;
+                    element.tabIndex = -1;
+                });
+            }
+
+            function resizeTextNote(element) {
+                element.style.height = '0px';
+                element.style.height = `${Math.max(34, element.scrollHeight)}px`;
+            }
+
+            function beginTextNoteDrag(note, wrapper, startEvent) {
+                if (!active) return;
+                startEvent.preventDefault();
+                startEvent.stopPropagation();
+
+                const startX = startEvent.clientX;
+                const startY = startEvent.clientY;
+                const noteStartX = note.x;
+                const noteStartY = note.y;
+
+                function moveTextNote(event) {
+                    const nextX = noteStartX + event.clientX - startX;
+                    const nextY = noteStartY + event.clientY - startY;
+                    const maxX = Math.max(12, window.innerWidth - wrapper.offsetWidth - 12);
+                    const maxY = Math.max(12, window.innerHeight - wrapper.offsetHeight - 12);
+                    note.x = Math.max(12, Math.min(nextX, maxX));
+                    note.y = Math.max(12, Math.min(nextY, maxY));
+                    wrapper.style.left = `${note.x}px`;
+                    wrapper.style.top = `${note.y}px`;
+                }
+
+                function endTextNoteDrag() {
+                    document.removeEventListener('mousemove', moveTextNote);
+                    document.removeEventListener('mouseup', endTextNoteDrag);
+                    save();
+                }
+
+                document.addEventListener('mousemove', moveTextNote);
+                document.addEventListener('mouseup', endTextNoteDrag);
+            }
+
+            function beginTextNoteResize(note, element, startEvent) {
+                if (!active) return;
+                startEvent.preventDefault();
+                startEvent.stopPropagation();
+
+                const startX = startEvent.clientX;
+                const startWidth = element.offsetWidth;
+
+                function resizeTextNoteWidth(event) {
+                    const nextWidth = startWidth + event.clientX - startX;
+                    const maxWidth = Math.max(120, window.innerWidth - note.x - 12);
+                    note.width = Math.max(120, Math.min(nextWidth, maxWidth));
+                    element.style.width = `${note.width}px`;
+                    resizeTextNote(element);
+                }
+
+                function endTextNoteResize() {
+                    document.removeEventListener('mousemove', resizeTextNoteWidth);
+                    document.removeEventListener('mouseup', endTextNoteResize);
+                    save();
+                }
+
+                document.addEventListener('mousemove', resizeTextNoteWidth);
+                document.addEventListener('mouseup', endTextNoteResize);
+            }
+
+            function beginImageResize(note, wrapper, image, startEvent) {
+                if (!active) return;
+                startEvent.preventDefault();
+                startEvent.stopPropagation();
+
+                const startX = startEvent.clientX;
+                const startWidth = wrapper.offsetWidth || note.width;
+                const aspectRatio = image.naturalWidth && image.naturalHeight
+                    ? image.naturalWidth / image.naturalHeight
+                    : 1;
+
+                function resizeImageNote(event) {
+                    const nextWidth = startWidth + event.clientX - startX;
+                    const maxWidth = Math.max(80, window.innerWidth - note.x - 12);
+                    const maxHeight = Math.max(80, window.innerHeight - note.y - 12);
+                    const maxWidthForHeight = maxHeight * aspectRatio;
+                    note.width = Math.max(80, Math.min(nextWidth, maxWidth, maxWidthForHeight));
+                    image.style.width = `${note.width}px`;
+                }
+
+                function endImageResize() {
+                    document.removeEventListener('mousemove', resizeImageNote);
+                    document.removeEventListener('mouseup', endImageResize);
+                    save();
+                }
+
+                document.addEventListener('mousemove', resizeImageNote);
+                document.addEventListener('mouseup', endImageResize);
+            }
+
+            function commitTextNote(note, element) {
+                note.text = noteTextFromElement(element);
+                if (!note.text.trim()) {
+                    textNotes = textNotes.filter((item) => item.id !== note.id);
+                    renderTextNotes();
+                }
+                save();
+            }
+
+            function renderTextNotes() {
+                textLayer.replaceChildren();
+
+                for (const note of textNotes) {
+                    const wrapper = document.createElement('div');
+                    wrapper.className = 'text-note-wrapper';
+                    wrapper.style.left = `${note.x}px`;
+                    wrapper.style.top = `${note.y}px`;
+
+                    const element = document.createElement('textarea');
+                    element.className = 'text-note';
+                    element.dataset.noteId = note.id;
+                    element.style.color = mapColorForMode(note.color || '#000000');
+                    element.style.fontSize = `${note.fontSize || 22}px`;
+                    if (Number.isFinite(note.width)) {
+                        element.style.width = `${note.width}px`;
+                    }
+                    element.value = note.text;
+                    element.rows = 1;
+                    element.readOnly = true;
+                    element.tabIndex = -1;
+                    element.spellcheck = true;
+
+                    element.addEventListener('input', () => {
+                        note.text = noteTextFromElement(element);
+                        resizeTextNote(element);
+                        save();
+                    });
+                    element.addEventListener('blur', () => commitTextNote(note, element));
+                    element.addEventListener('keydown', (event) => {
+                        if (event.key === 'Escape' || ((event.ctrlKey || event.metaKey) && event.key === 'Enter')) {
+                            event.preventDefault();
+                            element.blur();
+                        }
+                    });
+                    const deleteButton = document.createElement('button');
+                    deleteButton.className = 'note-delete';
+                    deleteButton.type = 'button';
+                    deleteButton.setAttribute('aria-label', 'Delete pasted text');
+                    deleteButton.title = 'Delete pasted text';
+                    deleteButton.textContent = '×';
+                    deleteButton.addEventListener('mousedown', (event) => {
+                        event.preventDefault();
+                        event.stopPropagation();
+                    });
+                    deleteButton.addEventListener('click', (event) => {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        removeTextNote(note.id);
+                    });
+                    const dragHandle = document.createElement('button');
+                    dragHandle.className = 'note-drag-handle';
+                    dragHandle.type = 'button';
+                    dragHandle.setAttribute('aria-label', 'Drag pasted text');
+                    dragHandle.title = 'Drag pasted text';
+                    dragHandle.textContent = '⠿';
+                    dragHandle.addEventListener('mousedown', (event) => {
+                        beginTextNoteDrag(note, wrapper, event);
+                    });
+                    const textResizeHandle = document.createElement('button');
+                    textResizeHandle.className = 'text-resize-handle';
+                    textResizeHandle.type = 'button';
+                    textResizeHandle.setAttribute('aria-label', 'Resize pasted text');
+                    textResizeHandle.title = 'Resize pasted text';
+                    textResizeHandle.addEventListener('mousedown', (event) => {
+                        beginTextNoteResize(note, element, event);
+                    });
+
+                    wrapper.appendChild(element);
+                    wrapper.appendChild(deleteButton);
+                    wrapper.appendChild(dragHandle);
+                    wrapper.appendChild(textResizeHandle);
+                    textLayer.appendChild(wrapper);
+                    resizeTextNote(element);
+                }
+
+                updateTextInteractivity();
+            }
+
+            function removeTextNote(id) {
+                textNotes = textNotes.filter((note) => note.id !== id);
+                renderTextNotes();
+                save();
+                showPasteNotice('已删除粘贴文字。');
+            }
+
+            function createTextNote(x, y, text) {
+                const note = {
+                    id: crypto.randomUUID ? crypto.randomUUID() : `text-${Date.now()}-${Math.random()}`,
+                    x,
+                    y,
+                    text,
+                    color: penColor,
+                    fontSize: 22,
+                };
+                textNotes.push(note);
+                renderTextNotes();
+                save();
+                return note;
+            }
+
+            function createImageNote(x, y, imageKey, width) {
+                const note = {
+                    id: crypto.randomUUID ? crypto.randomUUID() : `image-${Date.now()}-${Math.random()}`,
+                    imageKey,
+                    x,
+                    y,
+                    width,
+                };
+                imageNotes.push(note);
+                renderImageNotes();
+                save();
+                return note;
+            }
+
+            function getImageDimensions(blob) {
+                return new Promise((resolve, reject) => {
+                    const url = URL.createObjectURL(blob);
+                    const image = new Image();
+                    image.onload = () => {
+                        const dimensions = { width: image.naturalWidth, height: image.naturalHeight };
+                        URL.revokeObjectURL(url);
+                        resolve(dimensions);
+                    };
+                    image.onerror = () => {
+                        URL.revokeObjectURL(url);
+                        reject(new Error('Invalid image data'));
+                    };
+                    image.src = url;
+                });
+            }
+
+            async function renderImageNotes() {
+                const renderVersion = ++imageRenderVersion;
+                imageLayer.replaceChildren();
+
+                for (const note of imageNotes) {
+                    try {
+                        const blob = await loadImageBlob(note.imageKey);
+                        if (renderVersion !== imageRenderVersion) return;
+                        if (!blob) continue;
+
+                        const wrapper = document.createElement('div');
+                        wrapper.className = 'image-note-wrapper';
+                        wrapper.style.left = `${note.x}px`;
+                        wrapper.style.top = `${note.y}px`;
+
+                        const image = document.createElement('img');
+                        const objectUrl = URL.createObjectURL(blob);
+                        image.className = 'pasted-image';
+                        image.src = objectUrl;
+                        image.alt = 'Pasted image';
+                        image.style.width = `${note.width}px`;
+                        image.onload = () => URL.revokeObjectURL(objectUrl);
+
+                        const deleteButton = document.createElement('button');
+                        deleteButton.className = 'note-delete';
+                        deleteButton.type = 'button';
+                        deleteButton.setAttribute('aria-label', 'Delete pasted image');
+                        deleteButton.title = 'Delete pasted image';
+                        deleteButton.textContent = '×';
+                        deleteButton.addEventListener('mousedown', (event) => {
+                            event.preventDefault();
+                            event.stopPropagation();
+                        });
+                        deleteButton.addEventListener('click', (event) => {
+                            event.preventDefault();
+                            event.stopPropagation();
+                            removeImageNote(note.id);
+                        });
+
+                        const dragHandle = document.createElement('button');
+                        dragHandle.className = 'note-drag-handle';
+                        dragHandle.type = 'button';
+                        dragHandle.setAttribute('aria-label', 'Drag pasted image');
+                        dragHandle.title = 'Drag pasted image';
+                        dragHandle.textContent = '⠿';
+                        dragHandle.addEventListener('mousedown', (event) => {
+                            beginTextNoteDrag(note, wrapper, event);
+                        });
+
+                        const resizeHandle = document.createElement('button');
+                        resizeHandle.className = 'image-resize-handle';
+                        resizeHandle.type = 'button';
+                        resizeHandle.setAttribute('aria-label', 'Resize pasted image');
+                        resizeHandle.title = 'Resize pasted image';
+                        resizeHandle.textContent = '';
+                        resizeHandle.addEventListener('mousedown', (event) => {
+                            beginImageResize(note, wrapper, image, event);
+                        });
+
+                        wrapper.appendChild(image);
+                        wrapper.appendChild(deleteButton);
+                        wrapper.appendChild(dragHandle);
+                        wrapper.appendChild(resizeHandle);
+                        imageLayer.appendChild(wrapper);
+                    } catch {
+                        if (renderVersion === imageRenderVersion) {
+                            showPasteNotice('有一张已保存图片无法加载。');
+                        }
+                    }
+                }
+            }
+
+            async function removeImageNote(id) {
+                const note = imageNotes.find((item) => item.id === id);
+                imageNotes = imageNotes.filter((item) => item.id !== id);
+                renderImageNotes();
+                save();
+                if (note) {
+                    try {
+                        await deleteImageBlob(note.imageKey);
+                    } catch {
+                        // Metadata is already removed; a leftover blob will not be displayed.
+                    }
+                }
+                showPasteNotice('已删除粘贴图片。');
+            }
+
+            async function pasteClipboardImage(x, y) {
+                if (!navigator.clipboard || typeof navigator.clipboard.read !== 'function') {
+                    showPasteNotice('当前 Octos 环境不支持读取剪贴板图片。');
+                    return;
+                }
+
+                try {
+                    const clipboardItems = await navigator.clipboard.read();
+                    const item = clipboardItems.find((clipboardItem) => (
+                        clipboardItem.types.some((type) => type.startsWith('image/') && type !== 'image/svg+xml')
+                    ));
+                    if (!item) {
+                        showPasteNotice('剪贴板中没有可粘贴的图片。');
+                        return;
+                    }
+
+                    const imageType = item.types.find((type) => type.startsWith('image/') && type !== 'image/svg+xml');
+                    const blob = await item.getType(imageType);
+                    if (blob.size > MAX_IMAGE_BYTES) {
+                        showPasteNotice('图片超过 8 MB，请复制更小的图片。');
+                        return;
+                    }
+
+                    const { width: naturalWidth } = await getImageDimensions(blob);
+                    const imageKey = `${archiveState.activeId}:image-${Date.now()}-${crypto.randomUUID ? crypto.randomUUID() : Math.random()}`;
+                    await storeImageBlob(imageKey, blob);
+                    createImageNote(x, y, imageKey, Math.min(360, naturalWidth));
+                    showPasteNotice('已粘贴图片。');
+                } catch {
+                    showPasteNotice('无法读取剪贴板图片，请确认已复制图片并允许访问。');
+                }
+            }
+
+            function showPasteNotice(message) {
+                clearTimeout(pasteNoticeTimer);
+                pasteNotice.textContent = message;
+                pasteNotice.classList.add('active');
+                pasteNoticeTimer = setTimeout(() => pasteNotice.classList.remove('active'), 2800);
+            }
+
+            async function pasteClipboardText(x, y) {
+                if (!navigator.clipboard || typeof navigator.clipboard.readText !== 'function') {
+                    showPasteNotice('当前 Octos 环境不支持读取剪贴板。');
+                    return;
+                }
+
+                try {
+                    const text = await navigator.clipboard.readText();
+                    if (!text.trim()) {
+                        showPasteNotice('剪贴板中没有可粘贴的文字。');
+                        return;
+                    }
+                    createTextNote(x, y, text);
+                    showPasteNotice('已粘贴文字。');
+                } catch {
+                    showPasteNotice('无法读取剪贴板，请确认已复制文字并允许访问。');
+                }
+            }
+
+            function strokesIntersect(strokeA, strokeB) {
+                const getBounds = (s) => {
+                    let minX = Infinity,
+                        minY = Infinity,
+                        maxX = -Infinity,
+                        maxY = -Infinity;
+                    for (const p of s) {
+                        if (p.x < minX) minX = p.x;
+                        if (p.y < minY) minY = p.y;
+                        if (p.x > maxX) maxX = p.x;
+                        if (p.y > maxY) maxY = p.y;
+                    }
+                    return { minX, minY, maxX, maxY };
+                };
+                const a = getBounds(strokeA);
+                const b = getBounds(strokeB);
+                if (
+                    a.maxX < b.minX ||
+                    a.minX > b.maxX ||
+                    a.maxY < b.minY ||
+                    a.minY > b.maxY
+                )
+                    return false;
+
+                for (let i = 0; i < strokeA.length; i++) {
+                    const p = strokeA[i];
+                    for (let j = 1; j < strokeB.length; j++) {
+                        if (pointNearSegment(p, strokeB[j - 1], strokeB[j], 10)) return true;
+                    }
+                }
+                return false;
+            }
+
+            function pointNearSegment(p, v, w, r) {
+                const l2 = distSq(v, w);
+                if (l2 === 0) return dist(p, v) <= r;
+                let t = ((p.x - v.x) * (w.x - v.x) + (p.y - v.y) * (w.y - v.y)) / l2;
+                t = Math.max(0, Math.min(1, t));
+                const proj = { x: v.x + t * (w.x - v.x), y: v.y + t * (w.y - v.y) };
+                return dist(p, proj) <= r;
+            }
+            function distSq(a, b) {
+                return (a.x - b.x) ** 2 + (a.y - b.y) ** 2;
+            }
+
+            let rawPoints = [];
+            let smoothedPoints = [];
+
+            function pointerDown(e) {
+                if (!active) return;
+                e.preventDefault();
+                const x = e.clientX || e.touches[0].clientX;
+                const y = e.clientY || e.touches[0].clientY;
+
+                if (tool === 'paste') {
+                    pasteClipboardText(x, y);
+                    return;
+                }
+
+                if (tool === 'image') {
+                    pasteClipboardImage(x, y);
+                    return;
+                }
+
+                const time = Date.now();
+
+                drawing = true;
+                rawPoints = [{ x, y, time }];
+                smoothedPoints = [{ x, y, time }];
+                currentStroke = null;
+                redraw();
+            }
+
+            function pointerMove(e) {
+                if (!drawing || !active) return;
+                e.preventDefault();
+                const x = e.clientX || e.touches[0].clientX;
+                const y = e.clientY || e.touches[0].clientY;
+                const time = Date.now();
+
+                rawPoints.push({ x, y, time });
+                smoothedPoints = smoothPoints(rawPoints, 6);
+
+                if (tool === "pen") {
+                    ctx.clearRect(0, 0, w, h);
+                    ctx.drawImage(offscreenCanvas, 0, 0, w, h);
+                    drawStrokeToCtx(ctx, smoothedPoints, false, penColor, baseThickness);
+                } else if (tool === "erase") {
+                    currentStroke = smoothedPoints;
+                    const intersecting = new Set();
+                    for (const stroke of strokes) {
+                        if (strokesIntersect(stroke.points, currentStroke)) {
+                            intersecting.add(stroke);
+                        }
+                    }
+                    redraw();
+                    drawEraseStroke(currentStroke);
+                }
+            }
+
+            function pointerUp(e) {
+                if (!drawing) return;
+                drawing = false;
+
+                if (tool === "pen" && active) {
+                    currentStroke = {
+                        points: smoothedPoints,
+                        color: penColor,
+                        thickness: baseThickness,
+                    };
+                    strokes.push(currentStroke);
+                    save();
+                    redrawOffscreen();
+                    redraw();
+                } else if (tool === "erase" && currentStroke) {
+                    strokes = strokes.filter(
+                        (stroke) => !strokesIntersect(stroke.points, currentStroke)
+                    );
+                    save();
+                    redrawOffscreen();
+                    redraw();
+                }
+            }
+
+            canvas.addEventListener("mousedown", pointerDown);
+            canvas.addEventListener("touchstart", pointerDown);
+
+            canvas.addEventListener("mousemove", pointerMove);
+            canvas.addEventListener("touchmove", pointerMove);
+
+            window.addEventListener("mouseup", pointerUp);
+            window.addEventListener("touchend", pointerUp);
+            window.addEventListener("touchcancel", pointerUp);
+
+            function selectTool(nextTool) {
+                tool = nextTool;
+                penBtn.classList.add("active");
+                pasteBtn.classList.remove("active");
+                imagePasteBtn.classList.remove("active");
+                eraseBtn.classList.remove("active");
+                if (tool === 'paste') {
+                    penBtn.classList.remove("active");
+                    pasteBtn.classList.add("active");
+                    canvas.style.cursor = "copy";
+                } else if (tool === 'image') {
+                    penBtn.classList.remove("active");
+                    imagePasteBtn.classList.add("active");
+                    canvas.style.cursor = "copy";
+                } else if (tool === 'erase') {
+                    penBtn.classList.remove("active");
+                    eraseBtn.classList.add("active");
+                    canvas.style.cursor = "crosshair";
+                } else {
+                    canvas.style.cursor = "crosshair";
+                }
+                updateTextInteractivity();
+                redraw();
+            }
+
+            penBtn.addEventListener("click", () => {
+                selectTool('pen');
+            });
+            pasteBtn.addEventListener("click", () => {
+                selectTool('paste');
+            });
+            imagePasteBtn.addEventListener("click", () => {
+                selectTool('image');
+            });
+            eraseBtn.addEventListener("click", () => {
+                selectTool('erase');
+            });
+            archiveMenuBtn.addEventListener('click', (event) => {
+                event.stopPropagation();
+                toggleArchiveMenu();
+            });
+            archiveNewBtn.addEventListener('click', () => {
+                createArchive();
+            });
+            document.addEventListener('mousedown', (event) => {
+                if (!archivePicker.contains(event.target)) closeArchiveMenu();
+            });
+            clearBtn.addEventListener("click", () => {
+                const imageKeys = imageNotes.map((note) => note.imageKey);
+                strokes = [];
+                textNotes = [];
+                imageNotes = [];
+                offscreenCtx.clearRect(0, 0, w, h);
+                ctx.clearRect(0, 0, w, h);
+                renderTextNotes();
+                renderImageNotes();
+                save();
+                Promise.all(imageKeys.map((key) => deleteImageBlob(key).catch(() => undefined)));
+                updateDrawHint();
+            });
+
+            // Color picker logic with black <-> white swap in UI on dark mode
+            colorPicker.querySelectorAll(".colorCircle").forEach((circle) => {
+                circle.addEventListener("click", () => {
+                    colorPicker
+                        .querySelectorAll(".colorCircle")
+                        .forEach((c) => c.classList.remove("active"));
+                    circle.classList.add("active");
+                    penColor = circle.dataset.color;
+                    // If dark mode active and color is black, map to white for drawing
+                    // if (darkMode && penColor.toLowerCase() === "#000") penColor = "#fff";
+                    // if (!darkMode && penColor.toLowerCase() === "#fff") penColor = "#000";
+                });
+            });
+
+            // Create thickness selectors with diagonal lines
+            thicknessOptions.forEach((thickness, i) => {
+                const circle = document.createElement("div");
+                circle.classList.add("thicknessCircle");
+                if (i === 0) circle.classList.add("active");
+                circle.dataset.size = thickness;
+
+                const line = document.createElement("div");
+                line.classList.add("thicknessLine");
+                const lineWidth = 20; // fixed length for all lines
+                line.style.width = lineWidth + "px";
+                const lineHeight = Math.max(2, thickness);
+                line.style.height = lineHeight + "px";
+                line.style.backgroundColor = darkMode ? "white" : "black";
+                circle.appendChild(line);
+
+                thicknessPicker.appendChild(circle);
+
+                circle.addEventListener("click", () => {
+                    thicknessPicker
+                        .querySelectorAll(".thicknessCircle")
+                        .forEach((c) => c.classList.remove("active"));
+                    circle.classList.add("active");
+                    baseThickness = Number(circle.dataset.size);
+                });
+            });
+
+            // Dark mode toggle handler
+            darkModeToggle.addEventListener("click", () => {
+                darkMode = !darkMode;
+                localStorage.setItem('darkMode', darkMode);
+                document.body.classList.toggle("dark", darkMode);
+
+                // Update pen color if black or white
+                const activeColorCircle = colorPicker.querySelector(".colorCircle.active");
+                if (activeColorCircle) {
+                    let c = activeColorCircle.dataset.color.toLowerCase();
+                    if (darkMode && c === "#000") {
+                        penColor = "#000";
+                        activeColorCircle.dataset.color = "#000";
+                        activeColorCircle.style.background = "#fff";
+                        activeColorCircle.classList.add("black");
+                    } else {
+                        penColor = c;
+                    }
+                }
+
+                // Update black color circle background to toggle black/white
+                const blackCircle = colorPicker.querySelector(".colorCircle.black");
+                if (blackCircle) {
+                    if (darkMode) {
+                        blackCircle.style.background = "#fff";
+                    } else {
+                        blackCircle.style.background = "#000";
+                    }
+                }
+
+                // Update thickness lines color
+                thicknessPicker.querySelectorAll(".thicknessLine").forEach((line) => {
+                    line.style.backgroundColor = darkMode ? "white" : "black";
+                });
+
+                redrawOffscreen();
+                redraw();
+                renderTextNotes();
+            });
+
+            if (localStorage.getItem('darkMode') == "true") {
+                document.addEventListener('DOMContentLoaded', () => darkModeToggle.click())
+            }
+
+            const system = new octos.System();
+            let defaultDeskVis = true
+            system.getDesktopIconVisibility().then((v) => defaultDeskVis = v)
+
+            drawToggle.addEventListener("click", () => {
+                if (active && textLayer.contains(document.activeElement)) {
+                    document.activeElement.blur();
+                }
+                active = !active
+                if (active) {
+                    toolbarElement.classList.add('active')
+                    drawToggle.querySelector("span").innerText = "Leave draw mode"
+                    system.setDesktopIconVisibility(false);
+                }
+                else {
+                    toolbarElement.classList.remove('active')
+                    drawToggle.querySelector("span").innerText = "Enter draw mode"
+                    if (defaultDeskVis) system.setDesktopIconVisibility(true);
+                }
+                updateTextInteractivity();
+                updateDrawHint();
+            })
+
+            function updateDrawHint() {
+                if (
+                    (strokes && strokes.length > 0)
+                    || (textNotes && textNotes.length > 0)
+                    || (imageNotes && imageNotes.length > 0)
+                    || active
+                ) {
+                    drawHint.classList.remove('active');
+                } else {
+                    drawHint.classList.add('active');
+                }
+            }
+
+            // Initial hint state
+            updateDrawHint();
+        })();
+    </script>
+</body>
+
+</html>
